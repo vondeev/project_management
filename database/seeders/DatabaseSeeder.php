@@ -11,7 +11,7 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         DB::transaction(function (): void {
-            $this->seedTeam()
+            $this->seedTeam();
             // $this->seedBoards($this->seedTeam());
         });
     }
