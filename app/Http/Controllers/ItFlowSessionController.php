@@ -19,7 +19,7 @@ class ItFlowSessionController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $credentials = $request->validate([
-            'nip' => ['required', 'string', 'regex:/\A[0-9]{10}\z/'],
+            'nip' => ['required', 'string'],
             'password' => ['required', 'string', 'max:255'],
         ], [
             'nip.required' => 'Masukkan NIP.',
