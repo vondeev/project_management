@@ -17,6 +17,11 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    public function canManageItflow(): bool
+    {
+        return in_array($this->role, ['atl', 'manager_it'], true);
+    }
+
     /**
      * Get the attributes that should be cast.
      *

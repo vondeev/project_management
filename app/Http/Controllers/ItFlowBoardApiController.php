@@ -12,6 +12,10 @@ use Illuminate\Validation\Rule;
 
 class ItFlowBoardApiController extends Controller
 {
+    private function canManageWorkspace(Request $request): bool
+    {
+        return $request->user()->canManageItflow();
+    }
     private function allowedTask(Request $request, int $id): Task
     {
         return Task::query()->visibleTo($request->user())->whereKey($id)->firstOrFail();
@@ -49,7 +53,7 @@ class ItFlowBoardApiController extends Controller
 
     public function users(Request $request): JsonResponse
     {
-        abort_unless($request->user()->role === 'atl', 403);
+        abort_unless($this->canManageWorkspace($request), 403);
 
         return response()->json([
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'nip', 'role', 'is_active'])
@@ -65,10 +69,10 @@ class ItFlowBoardApiController extends Controller
 
     public function storeUser(Request $request): JsonResponse
     {
-        abort_unless($request->user()->role === 'atl', 403);
+        abort_unless($this->canManageWorkspace($request), 403);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'], 'nip' => ['required', 'string', 'regex:/\A[0-9]{10}\z/', 'unique:users,nip'],
-            'role' => ['required', Rule::in(['tl', 'it_staff'])], 'password' => ['required', 'string', 'min:8', 'max:255'],
+            'role' => ['required', Rule::in(['manager_it', 'tl', 'it_staff'])], 'password' => ['required', 'string', 'min:8', 'max:255'],
             'assignment_mode' => ['required', Rule::in(['atl', 'tl'])], 'tl_ids' => ['nullable', 'array'], 'tl_ids.*' => ['integer', 'distinct', 'exists:users,id'],
         ]);
         $this->validateTlIds($data['role'], $data['assignment_mode'], $data['tl_ids'] ?? []);
@@ -82,12 +86,12 @@ class ItFlowBoardApiController extends Controller
 
     public function updateUser(Request $request, int $user): JsonResponse
     {
-        abort_unless($request->user()->role === 'atl', 403);
+        abort_unless($this->canManageWorkspace($request), 403);
         $model = User::findOrFail($user);
-        abort_if($model->role === 'atl', 403, 'Akun ATL dilindungi.');
+        abort_if($model->canManageItflow(), 403, 'Akun ATL/Manager IT dilindungi.');
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'], 'nip' => ['required', 'string', 'regex:/\A[0-9]{10}\z/', Rule::unique('users', 'nip')->ignore($model->id)],
-            'role' => ['required', Rule::in(['tl', 'it_staff'])], 'password' => ['nullable', 'string', 'min:8', 'max:255'],
+            'role' => ['required', Rule::in(['manager_it', 'tl', 'it_staff'])], 'password' => ['nullable', 'string', 'min:8', 'max:255'],
             'assignment_mode' => ['required', Rule::in(['atl', 'tl'])], 'tl_ids' => ['nullable', 'array'], 'tl_ids.*' => ['integer', 'distinct', 'exists:users,id'],
         ]);
         $this->validateTlIds($data['role'], $data['assignment_mode'], $data['tl_ids'] ?? []);
@@ -101,9 +105,9 @@ class ItFlowBoardApiController extends Controller
 
     public function destroyUser(Request $request, int $user): JsonResponse
     {
-        abort_unless($request->user()->role === 'atl', 403);
+        abort_unless($this->canManageWorkspace($request), 403);
         $model = User::findOrFail($user);
-        abort_if($model->role === 'atl', 403, 'Akun ATL dilindungi.');
+        abort_if($model->canManageItflow(), 403, 'Akun ATL/Manager IT dilindungi.');
         abort_if($model->id === $request->user()->id, 422, 'Akun yang sedang digunakan tidak dapat dihapus.');
         $hasHistory = DB::table('tasks')->where(fn ($query) => $query->where('assignee_id', $model->id)->orWhere('reporter_id', $model->id))->exists() || DB::table('task_comments')->where('user_id', $model->id)->exists();
         if ($hasHistory) {
@@ -116,7 +120,7 @@ class ItFlowBoardApiController extends Controller
 
     private function validateTlIds(string $role, string $assignmentMode, array $tlIds): void
     {
-        abort_if($role === 'tl' && ($assignmentMode !== 'atl' || $tlIds), 422, 'Pilihan relasi hanya tersedia untuk Staff.');
+        abort_if(in_array($role, ['manager_it', 'tl'], true) && ($assignmentMode !== 'atl' || $tlIds), 422, 'Pilihan relasi hanya tersedia untuk Staff.');
         abort_if($role === 'it_staff' && $assignmentMode === 'tl' && count($tlIds) < 1, 422, 'Pilih minimal satu TL.');
         abort_if($role === 'it_staff' && $assignmentMode === 'atl' && $tlIds, 422, 'Staff langsung ke ATL tidak boleh memiliki relasi TL.');
         abort_if($tlIds && User::query()->whereIn('id', $tlIds)->where('role', '!=', 'tl')->exists(), 422, 'Relasi hanya dapat menggunakan user TL.');

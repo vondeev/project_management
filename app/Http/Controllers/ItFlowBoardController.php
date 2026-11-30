@@ -80,6 +80,7 @@ class ItFlowBoardController extends Controller
             'role' => $member->role,
             'title' => match ($member->role) {
                 'atl' => 'Area Team Leader (ATL)',
+                'manager_it' => 'Manager IT',
                 'tl' => 'Team Leader (TL)',
                 default => 'IT Staff',
             },
@@ -126,6 +127,7 @@ class ItFlowBoardController extends Controller
             'user' => $user,
             'roleLabel' => match ($user->role) {
                 'atl' => 'ATL',
+                'manager_it' => 'Manager IT',
                 'tl' => 'Team Leader',
                 'it_staff' => 'IT Staff',
                 default => 'Akun',

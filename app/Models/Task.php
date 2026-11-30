@@ -28,8 +28,9 @@ class Task extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
+        if ($user->canManageItflow()) return $query;
+
         return match ($user->role) {
-            'atl' => $query,
             'tl' => $query->where(fn (Builder $tasks) => $tasks->where('tasks.assignee_id', $user->id)
                 ->orWhereIn('tasks.assignee_id', DB::table('tl_staff')->where('tl_id', $user->id)->select('staff_id'))),
             'it_staff' => $query->where('tasks.assignee_id', $user->id),
@@ -40,9 +41,9 @@ class Task extends Model
     public static function allowedAssignees(User $user): Builder
     {
         $query = User::query()->where('is_active', true);
+        if ($user->canManageItflow()) return $query;
 
         return match ($user->role) {
-            'atl' => $query,
             'tl' => $query->where(function (Builder $members) use ($user): void {
                 $staffIds = DB::table('tl_staff')
                     ->where('tl_id', $user->id)

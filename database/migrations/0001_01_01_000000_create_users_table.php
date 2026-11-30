@@ -12,7 +12,7 @@ return new class extends Migration
             $table->id();
             $table->string('nip', 20)->unique();
             $table->string('name');
-            $table->enum('role', ['atl', 'tl', 'it_staff']);
+            $table->string('role', 20);
             $table->string('password');
             $table->rememberToken();
             $table->timestamps();

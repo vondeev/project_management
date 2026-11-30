@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try { await action(); closeBoardModal(); } catch (error) { modalAction = action; confirm.disabled = false; confirm.classList.remove('is-busy'); showToast(error.message, 'error'); }
     });
     const userDialog = document.getElementById('userManagementModal');
-    if (currentRole === 'atl' && userDialog) {
+    if (['atl', 'manager_it'].includes(currentRole) && userDialog) {
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'user-management-trigger'; button.textContent = 'Manajemen User';
         button.addEventListener('click', openUserManagement);
@@ -88,7 +88,7 @@ function closeUserManagement() {
     setTimeout(() => { if (dialog.open) dialog.close(); dialog.classList.remove('is-closing'); }, 160);
 }
 function renderManagedUsers() {
-    document.getElementById('userManagementList').innerHTML = managedUsers.map(user => `<div class="managed-user-row" data-user-id="${user.id}"><button type="button" class="managed-user-select"><strong>${user.name}</strong><span>${user.nip} · ${user.role === 'tl' ? 'TL' : 'Staff'} · ${user.is_active ? 'Aktif' : 'Nonaktif'}</span></button>${user.role !== 'atl' ? `<button type="button" class="managed-user-delete" aria-label="Hapus ${user.name}">Hapus</button>` : '<small class="protected-user">ATL dilindungi</small>'}</div>`).join('');
+    document.getElementById('userManagementList').innerHTML = managedUsers.map(user => { const protectedRole = ['atl', 'manager_it'].includes(user.role); const roleLabel = user.role === 'tl' ? 'TL' : user.role === 'it_staff' ? 'Staff' : user.role === 'manager_it' ? 'Manager IT' : 'ATL'; return `<div class="managed-user-row" data-user-id="${user.id}"><button type="button" class="managed-user-select"><strong>${user.name}</strong><span>${user.nip} · ${roleLabel} · ${user.is_active ? 'Aktif' : 'Nonaktif'}</span></button>${!protectedRole ? `<button type="button" class="managed-user-delete" aria-label="Hapus ${user.name}">Hapus</button>` : `<small class="protected-user">${roleLabel} dilindungi</small>`}</div>`; }).join('');
     document.querySelectorAll('.managed-user-row').forEach(row => {
         const user = managedUsers.find(item => String(item.id) === row.dataset.userId);
         row.querySelector('.managed-user-select').addEventListener('click', () => fillManagedUser(user));
@@ -215,6 +215,19 @@ function setWorkspaceView(dashboard, updateUrl = true) {
     document.getElementById('navDashboardBtn')?.setAttribute('aria-current', dashboard ? 'page' : 'false');
     if (updateUrl) history.pushState({dashboard}, '', dashboard ? '/dashboard' : '/board');
     if (dashboard && typeof loadDashboard === 'function') loadDashboard();
+}
+
+function toggleWorkspaceSidebar() {
+    const collapsed = document.body.classList.toggle('sidebar-collapsed');
+    localStorage.setItem('itflow-sidebar-collapsed', collapsed ? '1' : '0');
+    const button = document.getElementById('sidebarToggleBtn');
+    button?.setAttribute('aria-expanded', String(!collapsed));
+    button?.setAttribute('aria-label', collapsed ? 'Buka sidebar' : 'Tutup sidebar');
+    button?.setAttribute('title', collapsed ? 'Buka sidebar' : 'Tutup sidebar');
+    if (button && window.lucide) {
+        button.innerHTML = `<i data-lucide="${collapsed ? 'panel-left-open' : 'panel-left-close'}" class="w-4 h-4"></i>`;
+        lucide.createIcons();
+    }
 }
 
 function deleteButton(label, remove) {
@@ -394,6 +407,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const user = teamMembers.find(member => member.id === currentUserId);
     document.getElementById('mainAppContainer').classList.remove('hidden');
     if (localStorage.getItem('itflow-board-theme') === 'dark') document.documentElement.classList.add('dark');
+    if (window.matchMedia('(max-width: 767px)').matches) document.body.classList.add('sidebar-collapsed');
+    if (localStorage.getItem('itflow-sidebar-collapsed') === '1') {
+        document.body.classList.add('sidebar-collapsed');
+        const sidebarButton = document.getElementById('sidebarToggleBtn');
+        sidebarButton?.setAttribute('aria-expanded', 'false');
+        sidebarButton?.setAttribute('aria-label', 'Buka sidebar');
+        sidebarButton?.setAttribute('title', 'Buka sidebar');
+        if (sidebarButton && window.lucide) {
+            sidebarButton.innerHTML = '<i data-lucide="panel-left-open" class="w-4 h-4"></i>';
+            lucide.createIcons();
+        }
+    }
     applyAuthenticatedUserUI(user);
     renderSidebarProjectTree(); renderAvatarFilters(); renderPriorityFilterPills(); renderBoard(); initSortable();
     const dashboardLink = document.getElementById('navDashboardBtn');

@@ -16,14 +16,14 @@ class ItFlowDashboardController extends Controller
 
     public function index(Request $request): View
     {
-        abort_unless($request->user()->role === 'atl', 403);
+        abort_unless($request->user()->canManageItflow(), 403);
 
         return app(ItFlowBoardController::class)($request);
     }
 
     public function data(Request $request): JsonResponse
     {
-        abort_unless($request->user()->role === 'atl', 403);
+        abort_unless($request->user()->canManageItflow(), 403);
         $input = $request->validate([
             'period' => ['sometimes', Rule::in(['today', '7d', 'mtd', 'ytd', 'all'])],
             'list' => ['sometimes', Rule::in(['new', 'done', 'overdue', 'critical'])],
