@@ -21,7 +21,7 @@ class ItFlowExportController extends Controller
 {
     public function __invoke(Request $request)
     {
-        abort_unless($request->user()->role === 'atl', 403);
+        abort_unless($request->user()->canManageItflow(), 403);
         $data = $request->validate([
             'period' => ['nullable', Rule::in(['1d', '7d', '30d', 'all'])],
             'project' => ['nullable', Rule::exists('projects', 'prefix')],
@@ -72,7 +72,7 @@ class ItFlowExportController extends Controller
         foreach ($users->values() as $index => $member) {
             $items = $tasks->where('assignee_id', $member->id);
             $memberDone = $items->where('status', 'done')->count();
-            $pic[] = [$index + 1, $member->nip, $member->name, match ($member->role) {'atl' => 'Area Team Leader (ATL)', 'tl' => 'Team Leader (TL)', default => 'IT Staff'},
+            $pic[] = [$index + 1, $member->nip, $member->name, match ($member->role) {'atl' => 'Area Team Leader (ATL)', 'manager_it' => 'Manager IT', 'tl' => 'Team Leader (TL)', default => 'IT Staff'},
                 $items->count(), $items->where('status', 'todo')->count(), $items->where('status', 'in_progress')->count(), $memberDone,
                 $items->where('priority', 'critical')->where('status', '!=', 'done')->count(), $items->count() ? round($memberDone * 100 / $items->count()).'%' : '0%'];
         }

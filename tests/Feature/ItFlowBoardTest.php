@@ -18,6 +18,45 @@ class ItFlowBoardTest extends TestCase
         return User::findOrFail($id);
     }
 
+    public function test_atl_and_manager_it_share_access_but_have_distinct_badges(): void
+    {
+        $atl = $this->user('atl', '0000000201');
+        $manager = $this->user('manager_it', '0000000202');
+        $tl = $this->user('tl', '0000000203');
+        $staff = $this->user('it_staff', '0000000204');
+
+        foreach ([$atl, $manager] as $admin) {
+            $this->actingAs($admin)->get('/board')->assertOk()
+                ->assertSee('navDashboardBtn')->assertSee('Manajemen User')
+                ->assertSee($admin->role === 'atl' ? 'Area Team Leader (ATL)' : 'Manager IT');
+            $this->get('/dashboard')->assertOk()->assertSee('dashboardPeriods');
+            $this->getJson('/dashboard/api')->assertOk();
+            $this->getJson('/board/api/users')->assertOk();
+            $this->get('/board/api/export')->assertOk();
+            $this->getJson('/board/api/meta')->assertOk()->assertJsonFragment(['role' => 'manager_it']);
+        }
+
+        $created = $this->actingAs($atl)->postJson('/board/api/users', [
+            'name' => 'New Manager IT', 'nip' => '0000000205', 'role' => 'manager_it',
+            'password' => 'password123', 'assignment_mode' => 'atl', 'tl_ids' => [],
+        ])->assertCreated()->assertJsonPath('role', 'manager_it')->json();
+        $this->actingAs($manager)->patchJson('/board/api/users/'.$atl->id, [])->assertForbidden();
+        $this->deleteJson('/board/api/users/'.$created['id'])->assertForbidden();
+        $this->actingAs($atl)->patchJson('/board/api/users/'.$manager->id, [])->assertForbidden();
+        $this->deleteJson('/board/api/users/'.$manager->id)->assertForbidden();
+
+        foreach ([$tl, $staff] as $member) {
+            $this->actingAs($member)->get('/board')->assertOk()->assertDontSee('navDashboardBtn');
+            $this->get('/dashboard')->assertForbidden();
+            $this->getJson('/dashboard/api')->assertForbidden();
+            $this->getJson('/board/api/users')->assertForbidden();
+            $this->postJson('/board/api/users', [])->assertForbidden();
+            $this->patchJson('/board/api/users/'.$created['id'], [])->assertForbidden();
+            $this->deleteJson('/board/api/users/'.$created['id'])->assertForbidden();
+            $this->get('/board/api/export')->assertForbidden();
+        }
+    }
+
     public function test_only_atl_can_manage_users_and_history_blocks_permanent_delete(): void
     {
         $atl = $this->user('atl', '0000000101');
@@ -73,6 +112,7 @@ class ItFlowBoardTest extends TestCase
             $this->get($path)->assertOk()
                 ->assertSee('navAllBoardsBtn')->assertSee('navDashboardBtn')
                 ->assertSee('sidebarProjectTree')->assertSee('currentUserName')
+                ->assertSee('sidebarToggleBtn')->assertSee('toggleWorkspaceSidebar()')
                 ->assertSee('toggleDarkMode()')->assertSee('itflow/board.css')
                 ->assertSee('itflow/dashboard.css')->assertSee('DSH');
         }
@@ -175,6 +215,7 @@ class ItFlowBoardTest extends TestCase
         DB::table('tasks')->where('id', $task['id'])->delete();
         $this->travelBack();
     }
+
 
     public function test_project_task_detail_and_role_access_persist(): void
     {
