@@ -131,9 +131,17 @@ async function boardRequest(path, method = 'GET', data) {
 }
 
 const originalTheme = toggleDarkMode;
+let themeAnimationTimer;
 toggleDarkMode = function () {
     originalTheme();
     localStorage.setItem('itflow-board-theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    const button = document.querySelector('header button[onclick="toggleDarkMode()"]');
+    if (!button || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    button.classList.remove('sns-theme-switch');
+    void button.offsetWidth;
+    button.classList.add('sns-theme-switch');
+    clearTimeout(themeAnimationTimer);
+    themeAnimationTimer = setTimeout(() => button.classList.remove('sns-theme-switch'), 360);
 };
 handleLogout = function () { document.getElementById('laravel-logout').submit(); };
 

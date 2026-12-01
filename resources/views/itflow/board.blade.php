@@ -643,22 +643,12 @@
         }
     </style>
 
-    {{-- ================================================================
-    SNS FLUENT LAYER — glass/mica, reveal highlight, aurora, motion
-    Ditaruh setelah tema di atas, jadi hanya menimpa/menambah.
-    Hapus blok <style id="sns-fluent">
-        +2 script di bawah untuk kembali ke tampilan awal.=================================================================--
-        }
-        }
-
-        <script>document.documentElement.classList.add('sns-boot');
-
-        setTimeout(function () {
-                document.documentElement.classList.remove('sns-boot');
-            }
-
-            , 1800);
-        </script><style id="sns-fluent">
+    {{-- SNS FLUENT LAYER — glass/mica, reveal highlight, aurora, motion. --}}
+    <script>
+        document.documentElement.classList.add('sns-boot');
+        setTimeout(function () { document.documentElement.classList.remove('sns-boot'); }, 1800);
+    </script>
+    <style id="sns-fluent">
 
         /* ═══ 1. TOKEN: permukaan kaca (acrylic) ═══ */
         :root {
@@ -1193,14 +1183,19 @@
             animation-delay: calc(.4s + var(--i, 0) * 45ms);
         }
 
-        /* Transisi halus saat ganti light/dark */
-        html.sns-theme-fade *,
-        html.sns-theme-fade *::before,
-        html.sns-theme-fade *::after {
-            transition: background-color .4s, border-color .4s, color .3s, box-shadow .4s !important;
+        /* Animate only the theme control, not every card and sidebar node. */
+        header button[onclick="toggleDarkMode()"] { position: relative; }
+        header button[onclick="toggleDarkMode()"].sns-theme-switch svg { animation: sns-theme-icon .32s ease-out; }
+        header button[onclick="toggleDarkMode()"].sns-theme-switch::after {
+            content: ''; position: absolute; inset: -7px; border: 2px solid #60a5fa;
+            border-radius: 50%; pointer-events: none; animation: sns-theme-ring .36s ease-out both;
         }
+        @keyframes sns-theme-icon { 50% { transform: rotate(35deg) scale(1.25); } }
+        @keyframes sns-theme-ring { from { opacity: .8; transform: scale(.55); } to { opacity: 0; transform: scale(1.4); } }
 
         @media (prefers-reduced-motion: reduce) {
+            header button[onclick="toggleDarkMode()"].sns-theme-switch svg,
+            header button[onclick="toggleDarkMode()"].sns-theme-switch::after { animation: none !important; }
 
             *,
             *::before,
@@ -1643,16 +1638,8 @@
         }
     </style>
 
-    {{-- ================================================================
-    SNS LIGHT — tema mode terang disamakan dengan halaman login
-    (navy #16255c, aksen #3d55c9, garis #c9d5f2, latar biru muda).
-    SEMUA aturan diawali html:not(.dark) → mode gelap tidak tersentuh.
-    Hapus blok <style id="sns-light">
-        ini untuk kembali ke light lama.=================================================================--
-        }
-        }
-
-        <style id="sns-light">
+    {{-- SNS LIGHT — tema terang senada login; mode gelap tidak tersentuh. --}}
+    <style id="sns-light">
 
         /* ═══ 1. TOKEN: lapisan jelas → latar < kolom < kartu ═══ */
         html:not(.dark) {
@@ -2419,7 +2406,7 @@
         let currentUserId = itflowData.userId;
         let currentRole = itflowData.role;
         let selectedBoardFilter = 'ALL', selectedSubProjectFilter = 'ALL';
-        let expandedBoards = Object.fromEntries(Object.keys(boards).map(key => [key, true]));
+        let expandedBoards = Object.fromEntries(Object.keys(boards).map(key => [key, false]));
         let selectedCategoryFilter = 'all', selectedPriorityFilter = 'all', selectedTimeFilter = 'all', sortOrder = 'desc';
         let selectedAssigneeFilter = null, onlyMyTasks = false;
         let activeTaskId = null, draftTask = null, hasUnsavedChanges = false, sortableInstances = [];
@@ -2606,16 +2593,6 @@
                 if (added.length) reveal(added);
             }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
-            // 5) Transisi halus saat ganti light/dark
-            let wasDark = root.classList.contains('dark'), fadeTimer;
-            new MutationObserver(() => {
-                const isDark = root.classList.contains('dark');
-                if (isDark === wasDark) return;
-                wasDark = isDark;
-                root.classList.add('sns-theme-fade');
-                clearTimeout(fadeTimer);
-                fadeTimer = setTimeout(() => root.classList.remove('sns-theme-fade'), 500);
-            }).observe(root, { attributes: true, attributeFilter: ['class'] });
         })();
     </script>
     <script>
