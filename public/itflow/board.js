@@ -205,15 +205,19 @@ renderSidebarProjectTree = function () {
 const originalSelectSidebarScope = selectSidebarScope;
 selectSidebarScope = function (boardPrefix, subProjectId) {
     if (document.body.classList.contains('dashboard-mode')) setWorkspaceView(false);
+    if (document.body.classList.contains('chat-mode')) hideChatWorkspace(false);
     originalSelectSidebarScope(boardPrefix, subProjectId);
 };
 
 function setWorkspaceView(dashboard, updateUrl = true) {
     const panel = document.getElementById('atlDashboard');
     if (!panel) return;
+    document.getElementById('itflowChat').hidden = true;
+    document.body.classList.remove('chat-mode');
+    document.getElementById('navChatBtn')?.removeAttribute('aria-current');
     document.body.classList.toggle('dashboard-mode', dashboard);
     panel.hidden = !dashboard;
-    const toolbar = panel.nextElementSibling.nextElementSibling;
+    const toolbar = document.getElementById('itflowChat').nextElementSibling;
     toolbar.hidden = dashboard;
     toolbar.nextElementSibling.hidden = dashboard;
     document.getElementById('activeScopeBoardBadge').classList.toggle('hidden', dashboard);
@@ -429,15 +433,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     applyAuthenticatedUserUI(user);
     renderSidebarProjectTree(); renderAvatarFilters(); renderPriorityFilterPills(); renderBoard(); initSortable();
+    const chatLink = document.getElementById('navChatBtn');
+    chatLink.addEventListener('click', event => { event.preventDefault(); showChatWorkspace(); });
+    if (window.lucide) lucide.createIcons();
     const dashboardLink = document.getElementById('navDashboardBtn');
     dashboardLink?.addEventListener('click', event => { event.preventDefault(); setWorkspaceView(true); });
     document.getElementById('navAllBoardsBtn')?.addEventListener('click', () => {
         if (document.body.classList.contains('dashboard-mode')) setWorkspaceView(false);
     });
     if (dashboardLink) {
-        setWorkspaceView(location.pathname === '/dashboard', false);
-        window.addEventListener('popstate', () => setWorkspaceView(location.pathname === '/dashboard', false));
+        if (location.pathname !== '/chat') setWorkspaceView(location.pathname === '/dashboard', false);
     }
+    if (location.pathname === '/chat') showChatWorkspace(false);
+    window.addEventListener('popstate', () => {
+        if (location.pathname === '/chat') showChatWorkspace(false);
+        else if (dashboardLink) setWorkspaceView(location.pathname === '/dashboard', false);
+        else hideChatWorkspace(false);
+    });
+    document.getElementById('navAllBoardsBtn')?.addEventListener('click', () => hideChatWorkspace());
     const detailId = new URLSearchParams(location.search).get('task');
     if (detailId && /^\d+$/.test(detailId)) openDetailModal(detailId);
 });
