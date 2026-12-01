@@ -5,6 +5,10 @@
     $prototypeScript = preg_replace('/        function quickFillAccount\(nip, pass\).*?        function applyAuthenticatedUserUI\(user\)/s', '        function applyAuthenticatedUserUI(user)', $prototypeScript);
     $prototypeScript = str_replace('Math.max(Date.now(), new Date(2026, 10, 21, 23, 59).getTime())', 'Date.now()', $prototypeScript);
     $prototypeScript = str_replace("selectedTimeFilter === '1d' && diffDays > 1.5", "selectedTimeFilter === '1d' && diffDays > 1", $prototypeScript);
+    // Urutan terbaru di atas: parser tanggal harus mengenali bulan Indonesia & Inggris (Des/Dec, Okt/Oct, Mei/May, Agu/Aug),
+    // dan huruf besar/kecil/nama panjang. Bulan tak dikenal sebelumnya dianggap Januari -> task terbaru jatuh ke dasar kolom.
+    $prototypeScript = str_replace('monthMap[match[2]]', 'monthMap[(match[2].charAt(0).toUpperCase() + match[2].slice(1, 3).toLowerCase())]', $prototypeScript);
+    $prototypeScript = str_replace('Des: 11', 'Des: 11, Dec: 11, Oct: 9, May: 4, Aug: 7, Agt: 7', $prototypeScript);
     $prototypeScript = str_replace("user.role === 'atl'", "(user.role === 'atl' || user.role === 'manager_it')", $prototypeScript);
     $prototypeScript = str_replace("rolePillText.textContent = 'Area Team Leader (ATL)'", "rolePillText.textContent = user.role === 'manager_it' ? 'Manager IT' : 'Area Team Leader (ATL)'", $prototypeScript);
     $prototypeScript = preg_replace('/        function exportRecapToExcel\(periodKey = .*?        \/\/ Initialize icons on page load/s', "        function exportRecapToExcel(periodKey, boardScope) { confirmExportExcel(); }\n\n        // Initialize icons on page load", $prototypeScript);
@@ -13,6 +17,9 @@
         $workspace = str_replace('            <!-- Compact 2-Row Filter Toolbar', view('itflow.dashboard')->render() . '            <!-- Compact 2-Row Filter Toolbar', $workspace);
     }
     $workspace = preg_replace('/\s*<button onclick="toggleMobileSidebar\(\)"[^>]*>\s*<i data-lucide="menu"[^>]*><\/i>\s*<\/button>/', '', $workspace);
+    $workspace = str_replace('            <!-- Compact 2-Row Filter Toolbar', view('itflow.chat')->render().'            <!-- Compact 2-Row Filter Toolbar', $workspace);
+    $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', '                <a id="navChatBtn" href="'.route('chat.index').'" class="sns-dashboard-link" style="display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;margin-bottom:6px;border-radius:12px;font-size:12px;font-weight:700;text-decoration:none"><i data-lucide="messages-square" class="w-4 h-4"></i><span>Chat</span><span id="chatUnreadBadge" hidden>0</span></a>' . "\n" . '                <div class="pt-2 pb-1 px-2">', $workspace);
+    $workspace = str_replace('<button onclick="toggleDarkMode()"', '<button id="chatHeaderBadge" type="button" hidden title="Pesan belum dibaca" aria-label="Buka Chat, pesan belum dibaca">0</button><button onclick="toggleDarkMode()"', $workspace);
     $workspace = str_replace(
         '        </aside>\n\n        <!-- ==================== RIGHT MAIN CONTENT AREA ==================== -->',
         '        </aside>\n\n        <!-- ==================== RIGHT MAIN CONTENT AREA ==================== -->',
@@ -35,6 +42,7 @@
         href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('itflow/board.css') }}">
+    <link rel="stylesheet" href="{{ asset('itflow/chat.css') }}?v={{ @filemtime(public_path('itflow/chat.css')) ?: 1 }}">
     @if ($user->canManageItflow())
         <link rel="stylesheet" href="{{ asset('itflow/dashboard.css') }}">
     @endif
@@ -643,22 +651,12 @@
         }
     </style>
 
-    {{-- ================================================================
-    SNS FLUENT LAYER — glass/mica, reveal highlight, aurora, motion
-    Ditaruh setelah tema di atas, jadi hanya menimpa/menambah.
-    Hapus blok <style id="sns-fluent">
-        +2 script di bawah untuk kembali ke tampilan awal.=================================================================--
-        }
-        }
-
-        <script>document.documentElement.classList.add('sns-boot');
-
-        setTimeout(function () {
-                document.documentElement.classList.remove('sns-boot');
-            }
-
-            , 1800);
-        </script><style id="sns-fluent">
+    {{-- SNS FLUENT LAYER — glass/mica, reveal highlight, aurora, motion. --}}
+    <script>
+        document.documentElement.classList.add('sns-boot');
+        setTimeout(function () { document.documentElement.classList.remove('sns-boot'); }, 1800);
+    </script>
+    <style id="sns-fluent">
 
         /* ═══ 1. TOKEN: permukaan kaca (acrylic) ═══ */
         :root {
@@ -1193,14 +1191,19 @@
             animation-delay: calc(.4s + var(--i, 0) * 45ms);
         }
 
-        /* Transisi halus saat ganti light/dark */
-        html.sns-theme-fade *,
-        html.sns-theme-fade *::before,
-        html.sns-theme-fade *::after {
-            transition: background-color .4s, border-color .4s, color .3s, box-shadow .4s !important;
+        /* Animate only the theme control, not every card and sidebar node. */
+        header button[onclick="toggleDarkMode()"] { position: relative; }
+        header button[onclick="toggleDarkMode()"].sns-theme-switch svg { animation: sns-theme-icon .32s ease-out; }
+        header button[onclick="toggleDarkMode()"].sns-theme-switch::after {
+            content: ''; position: absolute; inset: -7px; border: 2px solid #60a5fa;
+            border-radius: 50%; pointer-events: none; animation: sns-theme-ring .36s ease-out both;
         }
+        @keyframes sns-theme-icon { 50% { transform: rotate(35deg) scale(1.25); } }
+        @keyframes sns-theme-ring { from { opacity: .8; transform: scale(.55); } to { opacity: 0; transform: scale(1.4); } }
 
         @media (prefers-reduced-motion: reduce) {
+            header button[onclick="toggleDarkMode()"].sns-theme-switch svg,
+            header button[onclick="toggleDarkMode()"].sns-theme-switch::after { animation: none !important; }
 
             *,
             *::before,
@@ -1643,16 +1646,8 @@
         }
     </style>
 
-    {{-- ================================================================
-    SNS LIGHT — tema mode terang disamakan dengan halaman login
-    (navy #16255c, aksen #3d55c9, garis #c9d5f2, latar biru muda).
-    SEMUA aturan diawali html:not(.dark) → mode gelap tidak tersentuh.
-    Hapus blok <style id="sns-light">
-        ini untuk kembali ke light lama.=================================================================--
-        }
-        }
-
-        <style id="sns-light">
+    {{-- SNS LIGHT — tema terang senada login; mode gelap tidak tersentuh. --}}
+    <style id="sns-light">
 
         /* ═══ 1. TOKEN: lapisan jelas → latar < kolom < kartu ═══ */
         html:not(.dark) {
@@ -1933,6 +1928,29 @@
     ganti filter Semua / Maint-Support / Development. Berlaku di light & dark
     (hanya tata letak, tanpa warna). Hapus blok ini untuk kembali ke awal.
     ================================================================= --}}
+    <style id="sns-avatar-pro">
+        /* ═══ AVATAR & PROFIL PIC — cincin gradasi, nama rapi, hover halus (light & dark) ═══ */
+        #avatarFilterGroup { gap: 8px; align-items: center; }
+        #avatarFilterGroup > * {
+            position: relative;
+            border-radius: 9999px !important;
+            font-weight: 700;
+            letter-spacing: .02em;
+            box-shadow: 0 0 0 2px var(--sns-toolbar-bg), 0 0 0 3.5px color-mix(in srgb, var(--sns-ring, #6366f1) 45%, transparent), 0 6px 12px -6px var(--sns-ring, #4f46e5);
+            transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s, filter .22s;
+        }
+        #avatarFilterGroup > *:hover { transform: translateY(-2px) scale(1.1); filter: saturate(1.15); z-index: 2; }
+        #avatarFilterGroup > [class*="ring"], #avatarFilterGroup > .active, #avatarFilterGroup > [aria-pressed="true"] {
+            box-shadow: 0 0 0 2px var(--sns-toolbar-bg), 0 0 0 4px #3b82f6, 0 8px 16px -6px rgba(37,99,235,.7);
+        }
+        /* avatar kecil di kartu task */
+        .kanban-task-card [class*="rounded-full"][class*="w-"][class*="h-"] {
+            box-shadow: 0 0 0 1.5px var(--sns-card-bg), 0 0 0 3px rgba(99,102,241,.3);
+            font-weight: 700;
+        }
+        /* nama panggilan: huruf kapital rapi, tidak terpotong */
+        [data-pic-name], .kanban-task-card [class*="truncate"] { text-transform: uppercase; letter-spacing: .03em; }
+    </style>
     <style id="sns-toolbar">
         /* ═══ TOOLBAR 2 BARIS (layar ≥1280px) — posisi dikunci, tidak geser antar mode ═══
            Baris 1: pencarian | waktu + urutan ........ kategori | Rekap Excel (ATL)
@@ -2345,10 +2363,107 @@
             background: #2f44ad;
         }
     </style>
+    <style id="sns-sidebar-chat-links">
+        /* ═══ Link sidebar Dashboard & Chat: hover halus, state aktif per halaman, badge belum dibaca ═══ */
+        #appSidebar .sns-dashboard-link {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            padding: 10px 12px;
+            margin-bottom: 6px;
+            border-radius: 12px;
+            color: var(--sns-sidebar-text);
+            font-size: 12px;
+            font-weight: 700;
+            text-decoration: none;
+            background: transparent;
+            transition: background .2s ease, color .2s ease, transform .2s ease, box-shadow .2s ease;
+        }
+        #appSidebar .sns-dashboard-link > svg, #appSidebar .sns-dashboard-link > i {
+            flex-shrink: 0;
+            transition: transform .25s cubic-bezier(.34, 1.56, .64, 1);
+        }
+        #appSidebar .sns-dashboard-link:hover,
+        #appSidebar .sns-dashboard-link:focus-visible {
+            background: var(--sns-sidebar-hover);
+            color: var(--sns-sidebar-active);
+            transform: translateX(3px);
+            outline: none;
+        }
+        #appSidebar .sns-dashboard-link:hover > svg,
+        #appSidebar .sns-dashboard-link:hover > i { transform: scale(1.18) rotate(-6deg); }
+        #appSidebar .sns-dashboard-link:active { transform: translateX(3px) scale(.98); }
+        #appSidebar .sns-dashboard-link:focus-visible { box-shadow: 0 0 0 2px var(--sns-sidebar-active); }
+
+        /* Aktif: hanya link milik halaman yang sedang dibuka (sebelumnya Dashboard & Chat ikut menyala bersamaan) */
+        body.dashboard-mode #appSidebar #navDashboardBtn,
+        body.chat-mode #appSidebar #navChatBtn {
+            background: linear-gradient(135deg, var(--sns-sidebar-active), #4f46e5) !important;
+            color: #fff !important;
+            box-shadow: 0 8px 18px -8px rgba(37, 99, 235, .7);
+            transform: none;
+        }
+        body.dashboard-mode #appSidebar #navChatBtn:not(:hover),
+        body.chat-mode #appSidebar #navDashboardBtn:not(:hover) {
+            background: transparent;
+            color: var(--sns-sidebar-text);
+            box-shadow: none;
+        }
+        body.chat-mode #navAllBoardsBtn {
+            background: transparent !important;
+            background-image: none !important;
+            color: var(--sns-sidebar-text) !important;
+            box-shadow: none !important;
+        }
+        body.chat-mode #navAllBoardsBtn svg { color: var(--sns-sidebar-text) !important; }
+
+        /* Badge pesan belum dibaca */
+        #chatUnreadBadge {
+            margin-left: auto;
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: #ef4444;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 20px;
+            text-align: center;
+            box-shadow: 0 0 0 2px var(--sns-sidebar-bg), 0 4px 10px -2px rgba(239, 68, 68, .6);
+            animation: snsBadgePulse 2s ease-in-out infinite;
+        }
+        #chatUnreadBadge[hidden], #chatHeaderBadge[hidden] { display: none !important; }
+        #chatHeaderBadge {
+            min-width: 22px;
+            height: 22px;
+            padding: 0 7px;
+            margin-right: 6px;
+            border: 0;
+            border-radius: 999px;
+            background: #ef4444;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 4px 10px -2px rgba(239, 68, 68, .55);
+            animation: snsBadgePulse 2s ease-in-out infinite;
+        }
+        @keyframes snsBadgePulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #chatUnreadBadge, #chatHeaderBadge { animation: none; }
+            #appSidebar .sns-dashboard-link, #appSidebar .sns-dashboard-link > svg { transition: none; }
+        }
+    </style>
 </head>
 
 <body
-    class="{{ $dashboardMode ? 'dashboard-mode ' : '' }}bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased selection:bg-brand-500 selection:text-white">
+    class="{{ $dashboardMode ? 'dashboard-mode ' : '' }}{{ $chatMode ? 'chat-mode ' : '' }}bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased selection:bg-brand-500 selection:text-white">
     {!! $workspace !!}
     <dialog id="boardConfirmDialog" class="board-modal board-confirm" aria-labelledby="boardConfirmTitle">
         <header>
@@ -2399,6 +2514,57 @@
     <script>
         const itflowData = @json($prototypeData);
         const teamMembers = itflowData.teamMembers;
+        /* ── Nama tampilan (panggilan). Kunci = nama lengkap di database, nilai = nama yang tampil ── */
+        const SNS_DISPLAY_NAMES = {
+            'FARHAN HAIDAR ROSADI': 'FARHAN',
+            'JUHDI ROSADI': 'JUHDI',
+            'ELDONI MOSUL': 'MOSUL',
+            'DHIAURRAHMAN RAZIQ RAMADHAN': 'RAZIQ',
+            'ZULFIAN': 'ZULFIAN',
+            'MUHAMMAD RANGGA PRAMUDYA': 'RANGGA',
+            'ARIS ANGGARA PUTRA': 'ARIS',
+            'AHMAD DAVI RAMADANI': 'DAVI',
+            'DIMAS TRI SAPUTRA': 'DIMAS',
+            'MOCHAMMAD ATHAR RIZALDI': 'ATHAR',
+            'DESY NURSALSABILA': 'DESY'
+        };
+        const snsShortName = n => (typeof n === 'string' && SNS_DISPLAY_NAMES[n.trim().replace(/\s+/g, ' ').toUpperCase()]) || n;
+        /* ── Warna avatar per orang: ganti parameter background= di URL avatar (ui-avatars) ── */
+        const SNS_AVATAR_BG = {
+            FARHAN: '2563eb', JUHDI: '059669', MOSUL: 'd97706', RAZIQ: 'dc2626', ZULFIAN: '7c3aed',
+            RANGGA: '0891b2', ARIS: 'db2777', DAVI: '4f46e5', DIMAS: '65a30d', ATHAR: 'ea580c',
+            DESY: 'c026d3', REZZA: '0d9488'
+        };
+        const snsPersonKey = n => {
+            if (typeof n !== 'string') return null;
+            const up = n.trim().replace(/\s+/g, ' ').toUpperCase();
+            const nick = SNS_DISPLAY_NAMES[up] || up;
+            if (SNS_AVATAR_BG[nick]) return nick;
+            return Object.keys(SNS_AVATAR_BG).find(k => up.startsWith(k + ' ')) || null;
+        };
+        (function snsApplyAvatarColors(node) {
+            if (Array.isArray(node)) return node.forEach(snsApplyAvatarColors);
+            if (!node || typeof node !== 'object') return;
+            if (typeof node.avatar === 'string') {
+                const key = snsPersonKey(node.name || node.nama);
+                if (key) {
+                    const bg = SNS_AVATAR_BG[key];
+                    node.avatar = /background=[0-9a-fA-F]{3,6}/.test(node.avatar)
+                        ? node.avatar.replace(/background=[0-9a-fA-F]{3,6}/, 'background=' + bg)
+                        : node.avatar + (node.avatar.includes('?') ? '&' : '?') + 'background=' + bg + '&color=fff&bold=true';
+                }
+            }
+            Object.keys(node).forEach(k => { if (node[k] && typeof node[k] === 'object') snsApplyAvatarColors(node[k]); });
+        })(itflowData);
+        (function snsApplyDisplayNames(node) {
+            if (Array.isArray(node)) return node.forEach(snsApplyDisplayNames);
+            if (!node || typeof node !== 'object') return;
+            Object.keys(node).forEach(k => {
+                if (typeof node[k] === 'string') {
+                    if (/name|nama|assignee|pic|owner|creator/i.test(k) && !/initial/i.test(k)) node[k] = snsShortName(node[k]);
+                } else snsApplyDisplayNames(node[k]);
+            });
+        })(itflowData);
         const boards = itflowData.boards;
         let subProjects = itflowData.subProjects;
         let tasks = itflowData.tasks;
@@ -2419,13 +2585,17 @@
         let currentUserId = itflowData.userId;
         let currentRole = itflowData.role;
         let selectedBoardFilter = 'ALL', selectedSubProjectFilter = 'ALL';
-        let expandedBoards = Object.fromEntries(Object.keys(boards).map(key => [key, true]));
+        let expandedBoards = Object.fromEntries(Object.keys(boards).map(key => [key, false]));
         let selectedCategoryFilter = 'all', selectedPriorityFilter = 'all', selectedTimeFilter = 'all', sortOrder = 'desc';
         let selectedAssigneeFilter = null, onlyMyTasks = false;
         let activeTaskId = null, draftTask = null, hasUnsavedChanges = false, sortableInstances = [];
         {!! $prototypeScript !!}
     </script>
     <script src="{{ asset('itflow/board.js') }}" defer></script>
+    <script>window.itflowChatConfig = {key: @json(config('reverb.apps.apps.0.key')), host: @json(env('REVERB_PUBLIC_HOST', env('REVERB_HOST', '127.0.0.1'))), port: @json((int) env('REVERB_PUBLIC_PORT', env('REVERB_PORT', 8080))), tls: @json(env('REVERB_SCHEME', 'http') === 'https'), userId: @json($user->id)};</script>
+    @vite('resources/js/itflow-chat.js')
+    <script src="{{ asset('itflow/chat.js') }}?v={{ @filemtime(public_path('itflow/chat.js')) ?: 1 }}" defer></script>
+    <button id="chatNotice" type="button" hidden></button>
     @if ($user->canManageItflow())
         <script src="{{ asset('itflow/dashboard.js') }}" defer></script>
     @endif
@@ -2606,16 +2776,6 @@
                 if (added.length) reveal(added);
             }).observe(document.body, { childList: true, subtree: true, characterData: true });
 
-            // 5) Transisi halus saat ganti light/dark
-            let wasDark = root.classList.contains('dark'), fadeTimer;
-            new MutationObserver(() => {
-                const isDark = root.classList.contains('dark');
-                if (isDark === wasDark) return;
-                wasDark = isDark;
-                root.classList.add('sns-theme-fade');
-                clearTimeout(fadeTimer);
-                fadeTimer = setTimeout(() => root.classList.remove('sns-theme-fade'), 500);
-            }).observe(root, { attributes: true, attributeFilter: ['class'] });
         })();
     </script>
     <script>

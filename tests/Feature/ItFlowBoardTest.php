@@ -252,7 +252,9 @@ class ItFlowBoardTest extends TestCase
             'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high', 'assignee_id' => $staff->id])->assertStatus(422);
         $this->postJson('/board/api/tasks', ['project_id' => $project['id'], 'sub_project_id' => $sub->id, 'title' => 'Invalid',
             'status' => 'todo', 'category' => 'development', 'priority' => 'high', 'assignee_id' => $staff->id])->assertStatus(422);
-        $this->get('/board')->assertOk()->assertSee('mainAppContainer')->assertSee('detailModal')->assertSee('newBoardModal');
+        $this->get('/board')->assertOk()->assertSee('mainAppContainer')->assertSee('detailModal')->assertSee('newBoardModal')
+            ->assertSee('<style id="sns-fluent">', false)->assertSee("classList.add('sns-boot')", false)
+            ->assertSee('id="sns-chrome"', false)->assertSee('id="sns-light"', false);
     }
 
     public function test_atl_can_download_three_sheet_excel(): void
