@@ -2490,7 +2490,7 @@
         }
 
         function openExportModal() {
-            if (!(currentRole == 'atl' || currentRole == 'it_manager' || currentRole == 'tl')) {
+            if (!(currentRole == 'atl' || currentRole == 'manager_it' || currentRole == 'tl')) {
                 showToast('Fitur Rekap Excel hanya tersedia untuk role Manager, Area Team Leader (ATL), dan Team Leader (TL).', 'error');
                 return;
             }
@@ -2548,7 +2548,7 @@
         }
 
         function exportRecapToExcel(periodKey = 'all', boardScope = 'ALL') {
-            if (!(currentRole == 'atl' || currentRole == 'it_manager' || currentRole == 'tl')) {
+            if (!(currentRole == 'atl' || currentRole == 'manager_it' || currentRole == 'tl')) {
                 showToast('Fitur Rekap Excel hanya tersedia untuk role Manager, Area Team Leader (ATL), dan Team Leader (TL).', 'error');
                 return;
             }
@@ -2991,6 +2991,145 @@
                 { wch: 16 }
             ];
             XLSX.utils.book_append_sheet(wb, wsBoard, 'Rekap Per Project');
+
+
+            // SHEET 4: REKAP PER SUB-PROJECT
+            const subProjectRows = [
+                ['REKAPITULASI PROGRES PER SUB-PROJECT'],
+                [`Periode: ${periodText} | Cakupan: ${scopeText} | Dicetak: ${exportTime}`],
+                [],
+                [
+                    'Prefix',
+                    'Nama Project / Board',
+                    'Nama Sub-Project',
+                    'Total Task',
+                    'To Do',
+                    'In Progress',
+                    'Done / Resolved',
+                    'Progres Selesai'
+                ]
+            ];
+
+            const targetSubProjects = subProjects.filter(
+                sp => boardScope === 'ALL' || sp.board === boardScope
+            );
+
+            const getSubProjectStats = (tasks) => {
+                const todo = tasks.filter(t => t.status === 'todo').length;
+                const progress = tasks.filter(t => t.status === 'in_progress').length;
+                const done = tasks.filter(t => t.status === 'done').length;
+
+                return [
+                    tasks.length,
+                    todo,
+                    progress,
+                    done,
+                    tasks.length ? `${Math.round(done / tasks.length * 100)}%` : '0%'
+                ];
+            };
+
+            targetSubProjects
+                .sort((a, b) =>
+                    a.board.localeCompare(b.board) ||
+                    a.name.localeCompare(b.name)
+                )
+                .forEach(sp => {
+                    const tasks = filteredTasks.filter(
+                        t => String(t.board) === String(sp.board) &&
+                             String(t.subProjectId) === String(sp.id)
+                    );
+
+                    subProjectRows.push([
+                        sp.board,
+                        boards[sp.board] || sp.board,
+                        sp.name,
+                        ...getSubProjectStats(tasks)
+                    ]);
+                });
+
+            // Task tanpa sub-project tetap dihitung.
+            targetBoardKeys.forEach(prefix => {
+                const unassignedTasks = filteredTasks.filter(t =>
+                    t.board === prefix &&
+                    !subProjects.some(sp =>
+                        String(sp.board) === String(prefix) &&
+                        String(sp.id) === String(t.subProjectId)
+                    )
+                );
+
+                if (unassignedTasks.length) {
+                    subProjectRows.push([
+                        prefix,
+                        boards[prefix] || prefix,
+                        'Tanpa Sub-Project',
+                        ...getSubProjectStats(unassignedTasks)
+                    ]);
+                }
+            });
+
+            const subProjectTotalRowIdx = subProjectRows.length;
+
+            subProjectRows.push([
+                'TOTAL',
+                `${targetBoardKeys.length} Project`,
+                `${targetSubProjects.length} Sub-Project`,
+                ...getSubProjectStats(filteredTasks)
+            ]);
+
+            const wsSubProject = XLSX.utils.aoa_to_sheet(subProjectRows);
+
+            wsSubProject['!merges'] = [
+                { s: { r: 0, c: 0 }, e: { r: 0, c: 7 } },
+                { s: { r: 1, c: 0 }, e: { r: 1, c: 7 } }
+            ];
+
+            for (let c = 0; c < 8; c++) {
+                const addr = XLSX.utils.encode_cell({
+                    r: subProjectTotalRowIdx,
+                    c
+                });
+
+                if (wsSubProject[addr]) {
+                    wsSubProject[addr].s = sTotalRow;
+                }
+            }
+
+            styleSheetGrid(
+                wsSubProject,
+                8,
+                3,
+                4,
+                subProjectTotalRowIdx,
+                {
+                    0: 'center',
+                    1: 'left',
+                    2: 'left',
+                    3: 'center',
+                    4: 'center',
+                    5: 'center',
+                    6: 'center',
+                    7: 'center'
+                },
+                { [subProjectTotalRowIdx]: 25 }
+            );
+
+            wsSubProject['!cols'] = [
+                { wch: 12 },
+                { wch: 30 },
+                { wch: 35 },
+                { wch: 14 },
+                { wch: 12 },
+                { wch: 16 },
+                { wch: 18 },
+                { wch: 18 }
+            ];
+
+            XLSX.utils.book_append_sheet(
+                wb,
+                wsSubProject,
+                'Rekap Per Sub-Project'
+            );
+
 
             const dateStamp = new Date().toISOString().slice(0, 10);
             const periodTag = periodKey === 'all' ? 'Semua' : periodKey.toUpperCase();
