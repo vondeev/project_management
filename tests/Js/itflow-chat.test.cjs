@@ -70,14 +70,14 @@ test('unread title and two tabs yield one metadata-only notification', async () 
     assert.equal(background.context.document.title, 'Board ITFlow');
 
     const message = {id: 51, room_id: 7, sender: 'Rekan', body: 'RAHASIA'};
-    const room = {id: 7, name: 'IT Umum', muted: false};
+    const room = {id: 7, name: 'IT General', muted: false};
     await vm.runInContext(`notifyChat(${JSON.stringify(message)}, ${JSON.stringify(room)})`, background.context);
     assert.equal(notifications.length, 1, `notification claim: ${JSON.stringify([...shared.entries()])}, permission: ${background.context.Notification.permission}, hidden: ${background.context.document.hidden}`);
     await vm.runInContext(`notifyChat(${JSON.stringify(message)}, ${JSON.stringify(room)})`, foreground.context);
     assert.equal(notifications.length, 1);
-    assert.equal(notifications[0].options.body, 'Rekan · IT Umum');
+    assert.equal(notifications[0].options.body, 'Rekan · IT General');
     assert.equal(JSON.stringify(notifications).includes('RAHASIA'), false);
-    await vm.runInContext(`notifyChat({id: 52, room_id: 7, sender: 'Rekan', body: 'RAHASIA'}, {id: 7, name: 'IT Umum', muted: true})`, foreground.context);
+    await vm.runInContext(`notifyChat({id: 52, room_id: 7, sender: 'Rekan', body: 'RAHASIA'}, {id: 7, name: 'IT General', muted: true})`, foreground.context);
     assert.equal(toasts.length, 0);
     foreground.context.document.hidden = true;
     await vm.runInContext(`notifyChat({id: 54, room_id: 7, sender: 'Rekan', body: 'LAIN'}, ${JSON.stringify(room)})`, foreground.context);

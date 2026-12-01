@@ -68,7 +68,7 @@ class ItFlowChatController extends Controller
             $other = $room->room_key === 'general' ? null : $participants->get($room->user_low_id === $request->user()->id ? $room->user_high_id : $room->user_low_id);
             $state = DB::table('chat_read_states')->where('room_id', $room->id)->where('user_id', $request->user()->id)->first();
             return [
-                'id' => $room->id, 'name' => $other?->name ?? 'IT Umum', 'general' => $room->room_key === 'general',
+                'id' => $room->id, 'name' => $other?->name ?? 'IT General', 'general' => $room->room_key === 'general',
                 'muted' => (bool) ($state?->muted ?? false),
                 'unread' => DB::table('chat_messages')->where('room_id', $room->id)->where('id', '>', $state?->last_read_id ?? 0)
                     ->where('user_id', '!=', $request->user()->id)->count(),

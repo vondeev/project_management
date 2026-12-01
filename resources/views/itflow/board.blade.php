@@ -18,7 +18,7 @@
     }
     $workspace = preg_replace('/\s*<button onclick="toggleMobileSidebar\(\)"[^>]*>\s*<i data-lucide="menu"[^>]*><\/i>\s*<\/button>/', '', $workspace);
     $workspace = str_replace('            <!-- Compact 2-Row Filter Toolbar', view('itflow.chat')->render().'            <!-- Compact 2-Row Filter Toolbar', $workspace);
-    $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', '                <a id="navChatBtn" href="'.route('chat.index').'" class="sns-dashboard-link"><i data-lucide="messages-square" class="w-4 h-4"></i><span>Chat</span><span id="chatUnreadBadge" hidden>0</span></a>' . "\n" . '                <div class="pt-2 pb-1 px-2">', $workspace);
+    $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', '                <a id="navChatBtn" href="'.route('chat.index').'" class="sns-dashboard-link" style="display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;margin-bottom:6px;border-radius:12px;font-size:12px;font-weight:700;text-decoration:none"><i data-lucide="messages-square" class="w-4 h-4"></i><span>Chat</span><span id="chatUnreadBadge" hidden>0</span></a>' . "\n" . '                <div class="pt-2 pb-1 px-2">', $workspace);
     $workspace = str_replace('<button onclick="toggleDarkMode()"', '<button id="chatHeaderBadge" type="button" hidden title="Pesan belum dibaca" aria-label="Buka Chat, pesan belum dibaca">0</button><button onclick="toggleDarkMode()"', $workspace);
     $workspace = str_replace(
         '        </aside>\n\n        <!-- ==================== RIGHT MAIN CONTENT AREA ==================== -->',
@@ -42,7 +42,7 @@
         href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('itflow/board.css') }}">
-    <link rel="stylesheet" href="{{ asset('itflow/chat.css') }}">
+    <link rel="stylesheet" href="{{ asset('itflow/chat.css') }}?v={{ @filemtime(public_path('itflow/chat.css')) ?: 1 }}">
     @if ($user->canManageItflow())
         <link rel="stylesheet" href="{{ asset('itflow/dashboard.css') }}">
     @endif
@@ -2363,6 +2363,103 @@
             background: #2f44ad;
         }
     </style>
+    <style id="sns-sidebar-chat-links">
+        /* ═══ Link sidebar Dashboard & Chat: hover halus, state aktif per halaman, badge belum dibaca ═══ */
+        #appSidebar .sns-dashboard-link {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            padding: 10px 12px;
+            margin-bottom: 6px;
+            border-radius: 12px;
+            color: var(--sns-sidebar-text);
+            font-size: 12px;
+            font-weight: 700;
+            text-decoration: none;
+            background: transparent;
+            transition: background .2s ease, color .2s ease, transform .2s ease, box-shadow .2s ease;
+        }
+        #appSidebar .sns-dashboard-link > svg, #appSidebar .sns-dashboard-link > i {
+            flex-shrink: 0;
+            transition: transform .25s cubic-bezier(.34, 1.56, .64, 1);
+        }
+        #appSidebar .sns-dashboard-link:hover,
+        #appSidebar .sns-dashboard-link:focus-visible {
+            background: var(--sns-sidebar-hover);
+            color: var(--sns-sidebar-active);
+            transform: translateX(3px);
+            outline: none;
+        }
+        #appSidebar .sns-dashboard-link:hover > svg,
+        #appSidebar .sns-dashboard-link:hover > i { transform: scale(1.18) rotate(-6deg); }
+        #appSidebar .sns-dashboard-link:active { transform: translateX(3px) scale(.98); }
+        #appSidebar .sns-dashboard-link:focus-visible { box-shadow: 0 0 0 2px var(--sns-sidebar-active); }
+
+        /* Aktif: hanya link milik halaman yang sedang dibuka (sebelumnya Dashboard & Chat ikut menyala bersamaan) */
+        body.dashboard-mode #appSidebar #navDashboardBtn,
+        body.chat-mode #appSidebar #navChatBtn {
+            background: linear-gradient(135deg, var(--sns-sidebar-active), #4f46e5) !important;
+            color: #fff !important;
+            box-shadow: 0 8px 18px -8px rgba(37, 99, 235, .7);
+            transform: none;
+        }
+        body.dashboard-mode #appSidebar #navChatBtn:not(:hover),
+        body.chat-mode #appSidebar #navDashboardBtn:not(:hover) {
+            background: transparent;
+            color: var(--sns-sidebar-text);
+            box-shadow: none;
+        }
+        body.chat-mode #navAllBoardsBtn {
+            background: transparent !important;
+            background-image: none !important;
+            color: var(--sns-sidebar-text) !important;
+            box-shadow: none !important;
+        }
+        body.chat-mode #navAllBoardsBtn svg { color: var(--sns-sidebar-text) !important; }
+
+        /* Badge pesan belum dibaca */
+        #chatUnreadBadge {
+            margin-left: auto;
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            border-radius: 999px;
+            background: #ef4444;
+            color: #fff;
+            font-size: 10px;
+            font-weight: 800;
+            line-height: 20px;
+            text-align: center;
+            box-shadow: 0 0 0 2px var(--sns-sidebar-bg), 0 4px 10px -2px rgba(239, 68, 68, .6);
+            animation: snsBadgePulse 2s ease-in-out infinite;
+        }
+        #chatUnreadBadge[hidden], #chatHeaderBadge[hidden] { display: none !important; }
+        #chatHeaderBadge {
+            min-width: 22px;
+            height: 22px;
+            padding: 0 7px;
+            margin-right: 6px;
+            border: 0;
+            border-radius: 999px;
+            background: #ef4444;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 4px 10px -2px rgba(239, 68, 68, .55);
+            animation: snsBadgePulse 2s ease-in-out infinite;
+        }
+        @keyframes snsBadgePulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #chatUnreadBadge, #chatHeaderBadge { animation: none; }
+            #appSidebar .sns-dashboard-link, #appSidebar .sns-dashboard-link > svg { transition: none; }
+        }
+    </style>
 </head>
 
 <body
@@ -2497,7 +2594,7 @@
     <script src="{{ asset('itflow/board.js') }}" defer></script>
     <script>window.itflowChatConfig = {key: @json(config('reverb.apps.apps.0.key')), host: @json(env('REVERB_PUBLIC_HOST', env('REVERB_HOST', '127.0.0.1'))), port: @json((int) env('REVERB_PUBLIC_PORT', env('REVERB_PORT', 8080))), tls: @json(env('REVERB_SCHEME', 'http') === 'https'), userId: @json($user->id)};</script>
     @vite('resources/js/itflow-chat.js')
-    <script src="{{ asset('itflow/chat.js') }}" defer></script>
+    <script src="{{ asset('itflow/chat.js') }}?v={{ @filemtime(public_path('itflow/chat.js')) ?: 1 }}" defer></script>
     <button id="chatNotice" type="button" hidden></button>
     @if ($user->canManageItflow())
         <script src="{{ asset('itflow/dashboard.js') }}" defer></script>
