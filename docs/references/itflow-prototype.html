@@ -270,7 +270,7 @@
 
             <!-- Compact 2-Row Filter Toolbar (Balanced Center, No Horizontal Scroll) -->
             <div class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 py-2.5 flex flex-col gap-2">
-                
+
                 <!-- Row 1: Search Input (Left) + Time Range & Sort (Center) + Category Filter (Right) -->
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="relative w-full sm:w-56 lg:w-64">
@@ -427,7 +427,7 @@
     <!-- ==================== MODAL 1: TASK DETAIL & SUB-TASKS ==================== -->
     <div id="detailModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-5">
         <div class="bg-white dark:bg-slate-900 w-full max-w-4xl max-h-[92vh] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            
+
             <!-- Modal Top Header -->
             <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-900">
                 <div class="flex items-center gap-2.5">
@@ -446,7 +446,7 @@
 
             <!-- Modal Body (2-Column Responsive Layout) -->
             <div class="flex-1 overflow-y-auto kanban-scroll grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
-                
+
                 <!-- Left Main Column (7 cols): Title, Description, Sub-tasks, Comments -->
                 <div class="lg:col-span-7 p-5 space-y-6">
                     <!-- Editable Title -->
@@ -521,7 +521,7 @@
 
                 <!-- Right Sidebar Column (5 cols): Status, Priority, Assignee, Metadata -->
                 <div class="lg:col-span-5 p-5 bg-slate-50/50 dark:bg-slate-900/50 space-y-5">
-                    
+
                     <!-- Status Selector -->
                     <div>
                         <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Status Kolom</label>
@@ -2490,8 +2490,8 @@
         }
 
         function openExportModal() {
-            if (currentRole !== 'atl') {
-                showToast('Fitur Rekap Excel hanya tersedia untuk role Area Team Leader (ATL).', 'error');
+            if (!(currentRole == 'atl' || currentRole == 'it_manager' || currentRole == 'tl')) {
+                showToast('Fitur Rekap Excel hanya tersedia untuk role Manager, Area Team Leader (ATL), dan Team Leader (TL).', 'error');
                 return;
             }
             const scopeSel = document.getElementById('exportBoardScope');
@@ -2548,8 +2548,8 @@
         }
 
         function exportRecapToExcel(periodKey = 'all', boardScope = 'ALL') {
-            if (currentRole !== 'atl') {
-                showToast('Fitur Rekap Excel hanya tersedia untuk role Area Team Leader (ATL).', 'error');
+            if (!(currentRole == 'atl' || currentRole == 'it_manager' || currentRole == 'tl')) {
+                showToast('Fitur Rekap Excel hanya tersedia untuk role Manager, Area Team Leader (ATL), dan Team Leader (TL).', 'error');
                 return;
             }
 
