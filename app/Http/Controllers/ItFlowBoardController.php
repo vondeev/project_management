@@ -159,6 +159,7 @@ class ItFlowBoardController extends Controller
                 'q' => $search,
             ],
             'prototypeData' => $prototypeData,
+            'chatMode' => $request->routeIs('chat.index'),
             'dashboardMode' => $request->routeIs('atl.dashboard'),
         ]);
     }

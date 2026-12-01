@@ -5,9 +5,12 @@ use App\Http\Controllers\ItFlowBoardApiController;
 use App\Http\Controllers\ItFlowExportController;
 use App\Http\Controllers\ItFlowSessionController;
 use App\Http\Controllers\ItFlowDashboardController;
+use App\Http\Controllers\ItFlowChatController;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/board');
+Broadcast::routes(['middleware' => ['web', 'auth', 'active']]);
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [ItFlowSessionController::class, 'create'])->name('login');
@@ -16,6 +19,14 @@ Route::middleware('guest')->group(function (): void {
 });
 
 Route::middleware(['auth', 'active'])->group(function (): void {
+    Route::get('/chat', [ItFlowChatController::class, 'index'])->name('chat.index');
+    Route::get('/chat/api/rooms', [ItFlowChatController::class, 'rooms']);
+    Route::get('/chat/api/users', [ItFlowChatController::class, 'users']);
+    Route::post('/chat/api/private/{user}', [ItFlowChatController::class, 'privateRoom']);
+    Route::get('/chat/api/rooms/{room}/messages', [ItFlowChatController::class, 'messages']);
+    Route::post('/chat/api/rooms/{room}/messages', [ItFlowChatController::class, 'send']);
+    Route::post('/chat/api/rooms/{room}/read', [ItFlowChatController::class, 'read']);
+    Route::patch('/chat/api/rooms/{room}/mute', [ItFlowChatController::class, 'mute']);
     Route::get('/board', ItFlowBoardController::class)->name('dashboard');
     Route::get('/dashboard', [ItFlowDashboardController::class, 'index'])->name('atl.dashboard');
     Route::get('/dashboard/api', [ItFlowDashboardController::class, 'data'])->name('atl.dashboard.data');
