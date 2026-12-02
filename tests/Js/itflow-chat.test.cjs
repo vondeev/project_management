@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../../public/itflow/chat.js'), 'utf8');
 
-function makeTab({hidden, shared, notifications, toasts, id}) {
+function makeTab({hidden, shared, notifications, toasts, id, elements = {}}) {
     const notice = {hidden: true, textContent: '', onclick: null};
     const listeners = new Map();
     const context = vm.createContext({
@@ -19,7 +19,7 @@ function makeTab({hidden, shared, notifications, toasts, id}) {
             title: 'Board ITFlow', hidden, body: {classList: {contains: () => false}},
             hasFocus: () => !hidden,
             querySelector: () => ({content: 'token'}),
-            getElementById: key => key === 'chatNotice' ? notice : null,
+            getElementById: key => key === 'chatNotice' ? notice : elements[key] ?? null,
             addEventListener: (event, callback) => listeners.set(event, callback),
         },
         window: {
@@ -48,7 +48,7 @@ function makeTab({hidden, shared, notifications, toasts, id}) {
     context.document.getElementById = key => {
         if (key === 'chatNotice') return notice;
         if (key === 'toastContainer') return {lastElementChild: shared.toastElement || (shared.toastElement = {style: {}, setAttribute: () => {}, addEventListener: (name, callback) => { shared.toastHandlers[name] = callback; }})};
-        return null;
+        return elements[key] ?? null;
     };
     const Channel = context.BroadcastChannel;
     context.BroadcastChannel = class extends Channel {
@@ -96,4 +96,43 @@ test('visible tab uses existing toast; click opens the correct private room', as
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(tab.context.window.room, 12);
     assert.equal(JSON.stringify(toasts).includes('SANGAT RAHASIA'), false);
+});
+
+test('a send that finishes after switching rooms leaves the new composer alone', async () => {
+    const shared = new Map();
+    shared.channels = new Set();
+    let submit;
+    const input = {value: 'Pesan ruang pertama', addEventListener() {}};
+    const button = {disabled: false};
+    const form = {
+        addEventListener: (_event, handler) => { submit = handler; },
+        querySelector: () => button,
+    };
+    const {context} = makeTab({
+        hidden: false, shared, notifications: [], toasts: [], id: 4,
+        elements: {chatForm: form, chatBody: input},
+    });
+    vm.runInContext(`
+        chatRoom = 7;
+        chatDrafts.set(7, 'Pesan ruang pertama');
+        chatRequest = (path, method) => {
+            window.sent = [path, method];
+            return new Promise(resolve => { window.finishSend = resolve; });
+        };
+        refreshChatRooms = () => {};
+    `, context);
+
+    const sending = submit({preventDefault() {}, currentTarget: form});
+    assert.equal(button.disabled, true);
+    assert.equal(context.window.sent[0], '/rooms/7/messages');
+    assert.equal(context.window.sent[1], 'POST');
+
+    vm.runInContext('chatSession++; chatRoom = 12;', context);
+    input.value = 'Draf ruang kedua';
+    context.window.finishSend({message: {id: 51, room_id: 7}});
+    await sending;
+
+    assert.equal(input.value, 'Draf ruang kedua');
+    assert.equal(vm.runInContext('chatDrafts.has(7)', context), false);
+    assert.equal(vm.runInContext('chatSeen.has(51)', context), false);
 });

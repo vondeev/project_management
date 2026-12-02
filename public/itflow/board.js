@@ -212,14 +212,11 @@ selectSidebarScope = function (boardPrefix, subProjectId) {
 function setWorkspaceView(dashboard, updateUrl = true) {
     const panel = document.getElementById('atlDashboard');
     if (!panel) return;
-    document.getElementById('itflowChat').hidden = true;
-    document.body.classList.remove('chat-mode');
-    document.getElementById('navChatBtn')?.removeAttribute('aria-current');
+    hideChatWorkspace(false);
     document.body.classList.toggle('dashboard-mode', dashboard);
     panel.hidden = !dashboard;
-    const toolbar = document.getElementById('itflowChat').nextElementSibling;
-    toolbar.hidden = dashboard;
-    toolbar.nextElementSibling.hidden = dashboard;
+    document.getElementById('itflowBoardToolbar').hidden = dashboard;
+    document.getElementById('itflowBoardContent').hidden = dashboard;
     document.getElementById('activeScopeBoardBadge').classList.toggle('hidden', dashboard);
     document.getElementById('activeScopeTitle').textContent = dashboard ? 'Dashboard' : selectedBoardFilter === 'ALL' ? 'Semua Board IT' : boards[selectedBoardFilter] || selectedBoardFilter;
     document.getElementById('activeScopeSubSep').classList.toggle('hidden', dashboard || selectedSubProjectFilter === 'ALL');

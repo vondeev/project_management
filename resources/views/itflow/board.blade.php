@@ -18,6 +18,8 @@
     }
     $workspace = preg_replace('/\s*<button onclick="toggleMobileSidebar\(\)"[^>]*>\s*<i data-lucide="menu"[^>]*><\/i>\s*<\/button>/', '', $workspace);
     $workspace = str_replace('            <!-- Compact 2-Row Filter Toolbar', view('itflow.chat')->render().'            <!-- Compact 2-Row Filter Toolbar', $workspace);
+    $workspace = str_replace('<div class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', '<div id="itflowBoardToolbar" class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', $workspace);
+    $workspace = str_replace('<main class="flex-1 min-h-0 p-4 sm:p-5 overflow-hidden">', '<main id="itflowBoardContent" class="flex-1 min-h-0 p-4 sm:p-5 overflow-hidden">', $workspace);
     $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', '                <a id="navChatBtn" href="'.route('chat.index').'" class="sns-dashboard-link" style="display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;margin-bottom:6px;border-radius:12px;font-size:12px;font-weight:700;text-decoration:none"><i data-lucide="messages-square" class="w-4 h-4"></i><span>Chat</span><span id="chatUnreadBadge" hidden>0</span></a>' . "\n" . '                <div class="pt-2 pb-1 px-2">', $workspace);
     $workspace = str_replace('<button onclick="toggleDarkMode()"', '<button id="chatHeaderBadge" type="button" hidden title="Pesan belum dibaca" aria-label="Buka Chat, pesan belum dibaca">0</button><button onclick="toggleDarkMode()"', $workspace);
     $workspace = str_replace(
@@ -2398,7 +2400,7 @@
         #appSidebar .sns-dashboard-link:focus-visible { box-shadow: 0 0 0 2px var(--sns-sidebar-active); }
 
         /* Aktif: hanya link milik halaman yang sedang dibuka (sebelumnya Dashboard & Chat ikut menyala bersamaan) */
-        body.dashboard-mode #appSidebar #navDashboardBtn,
+        body.dashboard-mode #appSidebar .sns-dashboard-nav,
         body.chat-mode #appSidebar #navChatBtn {
             background: linear-gradient(135deg, var(--sns-sidebar-active), #4f46e5) !important;
             color: #fff !important;
@@ -2406,7 +2408,7 @@
             transform: none;
         }
         body.dashboard-mode #appSidebar #navChatBtn:not(:hover),
-        body.chat-mode #appSidebar #navDashboardBtn:not(:hover) {
+        body.chat-mode #appSidebar .sns-dashboard-nav:not(:hover) {
             background: transparent;
             color: var(--sns-sidebar-text);
             box-shadow: none;
@@ -2603,7 +2605,7 @@
         <script>
             document.addEventListener('DOMContentLoaded', () => {
                 const allBoards = document.getElementById('navAllBoardsBtn');
-                allBoards?.insertAdjacentHTML('beforebegin', '<a id="navDashboardBtn" href="{{ route('atl.dashboard') }}" class="sns-dashboard-link"><i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i><span>Dashboard</span></a>');
+                allBoards?.insertAdjacentHTML('beforebegin', '<a id="navDashboardBtn" href="{{ route('atl.dashboard') }}" class="sns-dashboard-link sns-dashboard-nav"><i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i><span>Dashboard</span></a>');
                 if (window.lucide) lucide.createIcons();
             });
         </script>
