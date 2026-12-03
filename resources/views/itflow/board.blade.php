@@ -14,7 +14,8 @@
     $prototypeScript = preg_replace('/        function exportRecapToExcel\(periodKey = .*?        \/\/ Initialize icons on page load/s', "        function exportRecapToExcel(periodKey, boardScope) { confirmExportExcel(); }\n\n        // Initialize icons on page load", $prototypeScript);
     $prototypeStyle = substr($reference, strpos($reference, '<style>'), strpos($reference, '</style>') + 8 - strpos($reference, '<style>'));
     if ($user->canManageItflow()) {
-        $workspace = str_replace('            <!-- Compact 2-Row Filter Toolbar', view('itflow.dashboard')->render() . '            <!-- Compact 2-Row Filter Toolbar', $workspace);
+        $workspace = str_replace('            <!-- Compact 2-Row Filter Toolbar', view('itflow.management-reports')->render() . view('itflow.dashboard')->render() . '            <!-- Compact 2-Row Filter Toolbar', $workspace);
+        $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', '<a id="navReportsBtn" href="/management-reports" class="sns-dashboard-link" style="display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;margin-bottom:6px;border-radius:12px;font-size:12px;font-weight:700;text-decoration:none"><i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i><span>Management Reports</span></a>' . "\n" . '                <div class="pt-2 pb-1 px-2">', $workspace);
     }
     $workspace = preg_replace('/\s*<button onclick="toggleMobileSidebar\(\)"[^>]*>\s*<i data-lucide="menu"[^>]*><\/i>\s*<\/button>/', '', $workspace);
     $workspace = str_replace('            <!-- Compact 2-Row Filter Toolbar', view('itflow.chat')->render().'            <!-- Compact 2-Row Filter Toolbar', $workspace);
@@ -45,6 +46,7 @@
     <link rel="stylesheet" href="{{ asset('itflow/chat.css') }}?v={{ @filemtime(public_path('itflow/chat.css')) ?: 1 }}">
     @if ($user->canManageItflow())
         <link rel="stylesheet" href="{{ asset('itflow/dashboard.css') }}">
+        <link rel="stylesheet" href="{{ asset('itflow/management-reports.css') }}?v={{ @filemtime(public_path('itflow/management-reports.css')) ?: 1 }}">
     @endif
     <script src="https://unpkg.com/lucide@latest"></script>
     <script>tailwind.config = { darkMode: 'class', theme: { extend: { fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] }, colors: { brand: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 900: '#1e3a8a', 950: '#172554' } } } } };</script>
@@ -2591,13 +2593,17 @@
         let activeTaskId = null, draftTask = null, hasUnsavedChanges = false, sortableInstances = [];
         {!! $prototypeScript !!}
     </script>
-    <script src="{{ asset('itflow/board.js') }}" defer></script>
+    <script src="{{ asset('itflow/board.js') }}?v={{ @filemtime(public_path('itflow/board.js')) ?: 1 }}" defer></script>
+    <script src="{{ asset('itflow/project-planning.js') }}?v={{ @filemtime(public_path('itflow/project-planning.js')) ?: 1 }}" defer></script>
+    <script src="{{ asset('itflow/milestones.js') }}?v={{ @filemtime(public_path('itflow/milestones.js')) ?: 1 }}" defer></script>
+    <script src="{{ asset('itflow/uat.js') }}?v={{ @filemtime(public_path('itflow/uat.js')) ?: 1 }}" defer></script>
     <script>window.itflowChatConfig = {key: @json(config('reverb.apps.apps.0.key')), host: @json(env('REVERB_PUBLIC_HOST', env('REVERB_HOST', '127.0.0.1'))), port: @json((int) env('REVERB_PUBLIC_PORT', env('REVERB_PORT', 8080))), tls: @json(env('REVERB_SCHEME', 'http') === 'https'), userId: @json($user->id)};</script>
     @vite('resources/js/itflow-chat.js')
     <script src="{{ asset('itflow/chat.js') }}?v={{ @filemtime(public_path('itflow/chat.js')) ?: 1 }}" defer></script>
     <button id="chatNotice" type="button" hidden></button>
     @if ($user->canManageItflow())
         <script src="{{ asset('itflow/dashboard.js') }}" defer></script>
+        <script src="{{ asset('itflow/management-reports.js') }}?v={{ @filemtime(public_path('itflow/management-reports.js')) ?: 1 }}" defer></script>
     @endif
     @if ($user->canManageItflow())
         <script>

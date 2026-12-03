@@ -1,5 +1,177 @@
 const boardApi = '/board/api';
 const boardHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content};
+let boardTimezone = itflowData.application_timezone || 'Asia/Jakarta';
+
+let customDateRange = null;
+let customDateTaskIds = new Set();
+let customDateRequest = 0;
+const originalSetTimeFilter = setTimeFilter;
+setTimeFilter = function (period) {
+    customDateRequest++;
+    if (period !== 'custom') customDateRange = null;
+    document.getElementById('customDateControls').classList.toggle('hidden', period !== 'custom');
+    originalSetTimeFilter(period);
+};
+
+const originalGetFilteredTasks = getFilteredTasks;
+getFilteredTasks = function () {
+    const filtered = originalGetFilteredTasks();
+    return selectedTimeFilter === 'custom' && customDateRange
+        ? filtered.filter(task => customDateTaskIds.has(String(task.id))) : filtered;
+};
+
+async function applyCustomDateRange(event) {
+    event.preventDefault();
+    const start = document.getElementById('customStartDate');
+    const end = document.getElementById('customEndDate');
+    if (!start.value || !end.value || start.value > end.value) {
+        showToast('Isi Tanggal Awal dan Tanggal Akhir yang valid. Tanggal Awal tidak boleh melebihi Tanggal Akhir.', 'error');
+        return;
+    }
+    const request = ++customDateRequest;
+    const range = {period: 'custom', start_date: start.value, end_date: end.value};
+    try {
+        const response = await fetch(`/board?${new URLSearchParams(range)}`, {headers: boardHeaders});
+        const result = await response.json();
+        if (!response.ok) throw new Error(Object.values(result.errors || {}).flat()[0] || result.message);
+        if (request !== customDateRequest || selectedTimeFilter !== 'custom') return;
+        customDateRange = range;
+        customDateTaskIds = new Set(result.task_ids.map(String));
+        renderBoard();
+    } catch (error) {
+        if (request === customDateRequest) showToast(error.message, 'error');
+    }
+}
+
+function exportDateQuery() {
+    return new URLSearchParams(selectedTimeFilter === 'custom' && customDateRange
+        ? customDateRange : {period: selectedExportPeriod});
+}
+
+const originalSelectExportPeriod = selectExportPeriod;
+selectExportPeriod = function (period) {
+    const custom = selectedTimeFilter === 'custom' && customDateRange;
+    originalSelectExportPeriod(custom ? 'custom' : period);
+    document.querySelectorAll('.exp-period-btn').forEach(button => { button.disabled = Boolean(custom); });
+    let label = document.getElementById('exportCustomDateLabel');
+    if (!label) {
+        label = document.createElement('p');
+        label.id = 'exportCustomDateLabel';
+        label.className = 'text-xs font-semibold text-slate-600 dark:text-slate-300';
+        document.querySelector('.exp-period-btn').parentElement.after(label);
+    }
+    label.hidden = !custom;
+    label.textContent = custom ? `Custom: ${custom.start_date} s/d ${custom.end_date}` : '';
+};
+
+function formatTaskTimestamp(value) {
+    if (!value) return 'Tidak diketahui';
+    // Database timestamps without an offset represent UTC, never browser-local time.
+    const raw = String(value).trim().replace(' ', 'T');
+    const date = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw}Z`);
+    if (Number.isNaN(date.getTime())) return 'Tidak diketahui';
+    try {
+        const parts = Object.fromEntries(new Intl.DateTimeFormat('id-ID', {timeZone: boardTimezone, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(date).map(part => [part.type, part.value]));
+        // Keep the prototype's date parser contract for board sorting and filters.
+        return `${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute}`;
+    } catch {
+        return date.toLocaleString('id-ID', {timeZone: 'UTC'}) + ' UTC';
+    }
+}
+
+function addTaskField(container, id, labelText, type = 'text') {
+    const wrapper = document.createElement('div');
+    const label = document.createElement('label');
+    label.htmlFor = id; label.textContent = labelText;
+    label.className = 'block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1';
+    const input = document.createElement(type === 'textarea' ? 'textarea' : 'input');
+    input.id = id;
+    if (type === 'textarea') input.rows = 3;
+    else input.type = type;
+    input.className = 'w-full text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 focus:outline-none focus:border-brand-500';
+    wrapper.append(label, input); container.append(wrapper);
+    return input;
+}
+
+function ensureCreateTaskFields() {
+    if (document.getElementById('createStartDateInput')) return;
+    const section = document.createElement('div');
+    section.className = 'grid grid-cols-1 sm:grid-cols-2 gap-4';
+    const anchor = document.getElementById('createSubtasksInput').parentElement;
+    anchor.before(section);
+    addTaskField(section, 'createStartDateInput', 'Tanggal Mulai (Rencana)', 'date');
+    addTaskField(section, 'createDueDateInput', 'Target Selesai (Due Date)', 'date');
+    addTaskField(section, 'createCompletionNotesInput', 'Catatan Penyelesaian', 'textarea');
+    addTaskField(section, 'createBlockedReasonInput', 'Alasan Terhambat', 'textarea');
+}
+
+function syncDeadlineReason() {
+    if (!draftTask) return;
+    const saved = tasks.find(task => task.id === activeTaskId);
+    const changed = (draftTask.dueDate || '') !== (saved?.dueDate || '');
+    const input = document.getElementById('detailDeadlineChangeReasonInput');
+    input.required = changed;
+    input.previousElementSibling.textContent = `Alasan Perubahan Deadline${changed ? ' (Wajib)' : ' (Jika Deadline Berubah)'}`;
+}
+
+function renderTaskImprovementDetail() {
+    const due = document.getElementById('detailDueDateInput');
+    if (!document.getElementById('detailStartDateInput')) {
+        due.setAttribute('aria-label', 'Target Selesai (Due Date)');
+        const section = document.createElement('div');
+        section.className = 'space-y-4';
+        due.parentElement.after(section);
+        const fields = [
+            ['StartDate', 'Tanggal Mulai (Rencana)', 'date', 'startDate'],
+            ['CompletionNotes', 'Catatan Penyelesaian', 'textarea', 'completionNotes'],
+            ['BlockedReason', 'Alasan Terhambat', 'textarea', 'blockedReason'],
+            ['DeadlineChangeReason', 'Alasan Perubahan Deadline', 'textarea', 'deadlineChangeReason'],
+        ];
+        fields.forEach(([name, label, type, field]) => {
+            addTaskField(section, `detail${name}Input`, label, type).addEventListener('input', event => updateDraftField(field, event.target.value));
+        });
+        due.addEventListener('input', () => { updateDraftField('dueDate', due.value); syncDeadlineReason(); });
+        due.addEventListener('change', syncDeadlineReason);
+        const audit = document.createElement('section');
+        audit.id = 'detailTaskAudit';
+        audit.className = 'pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 space-y-3';
+        section.append(audit);
+    }
+    document.getElementById('detailStartDateInput').value = draftTask.startDate || '';
+    document.getElementById('detailCompletionNotesInput').value = draftTask.completionNotes || '';
+    document.getElementById('detailBlockedReasonInput').value = draftTask.blockedReason || '';
+    document.getElementById('detailDeadlineChangeReasonInput').value = '';
+    draftTask.deadlineChangeReason = '';
+    syncDeadlineReason();
+    const audit = document.getElementById('detailTaskAudit');
+    audit.replaceChildren();
+    const deliveryLabels = {done_on_time: 'Selesai Tepat Waktu', done_late: 'Selesai Terlambat', open: 'Belum Selesai', overdue: 'Lewat Deadline', unknown: 'Tidak Diketahui'};
+    [
+        ['Deadline Awal', draftTask.originalDueDate || 'Tidak diketahui'],
+        [`Mulai Aktual (${boardTimezone})`, formatTaskTimestamp(draftTask.startedAt)],
+        [`Selesai Aktual (${boardTimezone})`, formatTaskTimestamp(draftTask.completedAt)],
+        ['Status Delivery', deliveryLabels[draftTask.deliveryStatus] || deliveryLabels.unknown],
+    ].forEach(([label, value]) => {
+        const row = document.createElement('p'); row.textContent = `${label}: ${value}`; audit.append(row);
+    });
+    const history = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.className = 'font-bold cursor-pointer';
+    summary.textContent = `Riwayat Perubahan (${draftTask.history.length})`;
+    history.append(summary);
+    if (!draftTask.history.length) {
+        const empty = document.createElement('p'); empty.textContent = 'Belum ada riwayat perubahan.'; history.append(empty);
+    }
+    draftTask.history.forEach(entry => {
+        const row = document.createElement('div');
+        row.className = 'py-2 border-b border-slate-200 dark:border-slate-800 whitespace-pre-wrap break-words';
+        const actor = entry.actor_name || entry.changed_by?.name || (typeof entry.changed_by === 'string' ? entry.changed_by : null) || 'Sistem / tidak diketahui';
+        const value = item => item === null || item === undefined || item === '' ? '(kosong)' : String(item);
+        row.textContent = `${formatTaskTimestamp(entry.changed_at)} (${boardTimezone}) | ${actor}\n${entry.changed_field}: ${value(entry.old_value)} -> ${value(entry.new_value)}\nAlasan: ${value(entry.reason)}`;
+        history.append(row);
+    });
+    audit.append(history);
+}
 
 let activeBoardModal = null;
 let modalRestoreFocus = null;
@@ -88,10 +260,19 @@ function closeUserManagement() {
     setTimeout(() => { if (dialog.open) dialog.close(); dialog.classList.remove('is-closing'); }, 160);
 }
 function renderManagedUsers() {
-    document.getElementById('userManagementList').innerHTML = managedUsers.map(user => { const protectedRole = ['atl', 'manager_it'].includes(user.role); const roleLabel = user.role === 'tl' ? 'TL' : user.role === 'it_staff' ? 'Staff' : user.role === 'manager_it' ? 'Manager IT' : 'ATL'; return `<div class="managed-user-row" data-user-id="${user.id}"><button type="button" class="managed-user-select"><strong>${user.name}</strong><span>${user.nip} · ${roleLabel} · ${user.is_active ? 'Aktif' : 'Nonaktif'}</span></button>${!protectedRole ? `<button type="button" class="managed-user-delete" aria-label="Hapus ${user.name}">Hapus</button>` : `<small class="protected-user">${roleLabel} dilindungi</small>`}</div>`; }).join('');
-    document.querySelectorAll('.managed-user-row').forEach(row => {
-        const user = managedUsers.find(item => String(item.id) === row.dataset.userId);
-        row.querySelector('.managed-user-select').addEventListener('click', () => fillManagedUser(user));
+    const container = document.getElementById('userManagementList');
+    container.replaceChildren();
+    managedUsers.forEach(user => {
+        const protectedRole = ['atl', 'manager_it'].includes(user.role);
+        const roleLabel = user.role === 'tl' ? 'TL' : user.role === 'it_staff' ? 'Staff' : user.role === 'manager_it' ? 'Manager IT' : 'ATL';
+        const row = document.createElement('div'); row.className = 'managed-user-row'; row.dataset.userId = user.id;
+        const select = document.createElement('button'); select.type = 'button'; select.className = 'managed-user-select';
+        const name = document.createElement('strong'); name.textContent = user.name; const detail = document.createElement('span'); detail.textContent = `${user.nip} · ${roleLabel} · ${user.is_active ? 'Aktif' : 'Nonaktif'}`; select.append(name, detail);
+        row.append(select);
+        if (protectedRole) { const protectedLabel = document.createElement('small'); protectedLabel.className = 'protected-user'; protectedLabel.textContent = `${roleLabel} dilindungi`; row.append(protectedLabel); }
+        else { const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'managed-user-delete'; remove.textContent = 'Hapus'; remove.setAttribute('aria-label', `Hapus ${user.name}`); row.append(remove); }
+        container.append(row);
+        select.addEventListener('click', () => fillManagedUser(user));
         row.querySelector('.managed-user-delete')?.addEventListener('click', () => {
             const historical = Boolean(user.has_history);
             confirmBoardDelete({title: historical ? 'Nonaktifkan Akun?' : 'Hapus Permanen?', confirmLabel: historical ? 'Nonaktifkan Akun' : 'Hapus Permanen', type: 'user', name: `${user.name} (${user.nip})`, impact: historical ? 'Akun akan dinonaktifkan agar riwayat task dan komentar tetap terjaga. User tidak dapat login.' : 'Akun belum memiliki task atau komentar dan akan dihapus permanen.', onConfirm: async () => { const result = await boardRequest(`/users/${user.id}`, 'DELETE'); showToast(result.deactivated ? 'Akun berhasil dinonaktifkan.' : 'User berhasil dihapus.', 'success'); await openUserManagement(); }});
@@ -100,7 +281,10 @@ function renderManagedUsers() {
 }
 function resetManagedUserForm() { document.getElementById('userManagementForm').reset(); document.getElementById('managedUserId').value = ''; document.getElementById('userManagementError').textContent = ''; renderTlOptions([]); toggleTlField(); }
 function fillManagedUser(user) { document.getElementById('managedUserId').value = user.id; document.getElementById('managedUserName').value = user.name; document.getElementById('managedUserNip').value = user.nip; document.getElementById('managedUserRole').value = user.role; document.getElementById('managedUserPassword').value = ''; document.querySelector(`input[name="managedAssignment"][value="${user.tl_ids?.length ? 'tl' : 'atl'}"]`).checked = true; renderTlOptions(user.tl_ids || []); toggleTlField(); }
-function renderTlOptions(selected = []) { document.getElementById('managedTlField').innerHTML = managedTls.map(tl => `<label class="tl-checkbox"><input type="checkbox" name="managedTlIds" value="${tl.id}" ${selected.map(String).includes(String(tl.id)) ? 'checked' : ''}> <span>${tl.name}</span><small>${tl.nip}</small></label>`).join(''); }
+function renderTlOptions(selected = []) {
+    const container = document.getElementById('managedTlField'); container.replaceChildren();
+    managedTls.forEach(tl => { const label = document.createElement('label'); label.className = 'tl-checkbox'; const input = document.createElement('input'); input.type = 'checkbox'; input.name = 'managedTlIds'; input.value = tl.id; input.checked = selected.map(String).includes(String(tl.id)); const name = document.createElement('span'); name.textContent = tl.name; const nip = document.createElement('small'); nip.textContent = tl.nip; label.append(input, name, nip); container.append(label); });
+}
 function toggleTlField() { const isStaff = document.getElementById('managedUserRole').value === 'it_staff'; const assignment = document.querySelector('input[name="managedAssignment"]:checked')?.value; document.getElementById('managedAssignmentField').style.display = isStaff ? 'grid' : 'none'; document.getElementById('managedTlField').style.display = isStaff && assignment === 'tl' ? 'grid' : 'none'; }
 function filterManagedNip(event) { if (event.target.id !== 'managedUserNip') return; event.target.value = event.target.value.replace(/\D/g, '').slice(0, 10); }
 async function saveManagedUser(event) {
@@ -126,6 +310,7 @@ async function boardRequest(path, method = 'GET', data) {
     const response = await fetch(`${boardApi}${path}`, {method, headers: boardHeaders, body: data ? JSON.stringify(data) : undefined});
     if (response.status === 401) { location.href = '/login'; throw new Error('Sesi berakhir. Silakan masuk lagi.'); }
     const result = await response.json().catch(() => ({}));
+    if (result.application_timezone) boardTimezone = result.application_timezone;
     if (!response.ok) throw new Error(Object.values(result.errors || {}).flat()[0] || result.message || 'Permintaan gagal.');
     return result;
 }
@@ -147,7 +332,9 @@ handleLogout = function () { document.getElementById('laravel-logout').submit();
 
 const originalOpenCreate = openCreateModal;
 openCreateModal = function (status = 'todo') {
+    ensureCreateTaskFields();
     originalOpenCreate(status);
+    ['StartDate', 'DueDate', 'CompletionNotes', 'BlockedReason'].forEach(name => { document.getElementById(`create${name}Input`).value = ''; });
     const board = document.getElementById('createBoardSelect');
     if (Object.keys(boards).length === 0) { closeCreateModal(); showToast('Buat project terlebih dahulu.', 'warning'); return; }
     const subs = document.getElementById('createSubProjectSelect');
@@ -267,7 +454,7 @@ handleCreateBoard = async function (event) {
     if (!name) { showFieldError(document.getElementById('newBoardName'), 'Nama project wajib diisi.'); setFormBusy(form, false); return; }
     if (!prefix) { showFieldError(document.getElementById('newBoardPrefix'), 'Prefix project wajib diisi.'); setFormBusy(form, false); return; }
     try {
-        const project = await boardRequest('/projects', 'POST', {name, prefix, sub_projects});
+        const project = await boardRequest('/projects', 'POST', {name, prefix, sub_projects, ...(window.projectPlanningCreateValues?.('project') || {})});
         boards[project.prefix] = project.name;
         const meta = await boardRequest('/meta');
         subProjects = meta.subProjects.map(s => ({id: String(s.id), board: meta.projects.find(p => p.id === s.project_id)?.prefix, name: s.name}));
@@ -286,7 +473,7 @@ handleCreateSubProject = async function (event) {
     try {
         const meta = await boardRequest('/meta');
         const project = meta.projects.find(p => p.prefix === prefix);
-        const sub = await boardRequest('/sub-projects', 'POST', {project_id: project.id, name});
+        const sub = await boardRequest('/sub-projects', 'POST', {project_id: project.id, name, ...(window.projectPlanningCreateValues?.('subProject') || {})});
         subProjects.push({id: String(sub.id), board: prefix, name: sub.name});
         expandedBoards[prefix] = true;
         closeNewBoardModal(); renderSidebarProjectTree(); renderBoard();
@@ -311,6 +498,10 @@ handleCreateTask = async function (event) {
             description: document.getElementById('createDescInput').value.trim(),
             category: document.getElementById('createCategorySelect').value,
             priority: document.getElementById('createPrioritySelect').value,
+            start_date: document.getElementById('createStartDateInput').value || null,
+            due_date: document.getElementById('createDueDateInput').value || null,
+            completion_notes: document.getElementById('createCompletionNotesInput').value.trim() || null,
+            blocked_reason: document.getElementById('createBlockedReasonInput').value.trim() || null,
             subtasks: document.getElementById('createSubtasksInput').value.split('\n').map(s => s.trim()).filter(Boolean),
         });
         tasks.unshift(toPrototypeTask(created));
@@ -320,15 +511,18 @@ handleCreateTask = async function (event) {
 };
 
 function toPrototypeTask(data) {
-    const date = new Date(data.created_at);
     return {id: String(data.id), code: data.code, board: data.project.prefix,
         subProjectId: data.sub_project_id === null ? '' : String(data.sub_project_id), category: data.category, title: data.title,
         description: data.description, status: data.status, priority: data.priority,
         assigneeId: String(data.assignee_id), reporterId: String(data.reporter_id), dueDate: data.due_date || '',
-        createdAt: `${String(date.getDate()).padStart(2, '0')} ${['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][date.getMonth()]} ${date.getFullYear()}, ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`,
+        startDate: data.start_date || '', startedAt: data.started_at || null,
+        originalDueDate: data.original_due_date || '', completedAt: data.completed_at || null,
+        completionNotes: data.completion_notes || '', blockedReason: data.blocked_reason || '',
+        deliveryStatus: data.delivery_status || 'unknown', history: Array.isArray(data.history) ? data.history : [],
+        createdAt: formatTaskTimestamp(data.created_at),
         subtasks: data.subtasks.map(s => ({id: String(s.id), title: s.title, done: Boolean(s.done)})),
         comments: data.comments.map(c => ({id: String(c.id), userId: String(c.user_id), text: c.text,
-            time: new Date(c.time).toLocaleString('id-ID', {day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'})}))};
+            time: formatTaskTimestamp(c.time)}))};
 }
 
 const originalOpenDetail = openDetailModal;
@@ -339,6 +533,7 @@ openDetailModal = async function (id) {
         if (index < 0) return;
         tasks[index] = toPrototypeTask(data);
         originalOpenDetail(String(id));
+        renderTaskImprovementDetail();
         document.getElementById('detailReporterName').textContent = data.reporter?.name || 'Sistem IT';
     } catch (error) { showToast(error.message, 'error'); }
 };
@@ -346,7 +541,8 @@ openDetailModal = async function (id) {
 updateExportPreviewCount = async function () {
     const badge = document.getElementById('exportMatchedCountBadge');
     const scope = document.getElementById('exportBoardScope').value;
-    const query = new URLSearchParams({period: selectedExportPeriod, preview: '1'});
+    const query = exportDateQuery();
+    query.set('preview', '1');
     if (scope !== 'ALL') query.set('project', scope);
     try {
         const result = await boardRequest(`/export?${query}`);
@@ -357,6 +553,14 @@ updateExportPreviewCount = async function () {
 saveDetailChanges = async function () {
     if (!activeTaskId || !draftTask) return;
     if (!draftTask.title.trim()) { showToast('Judul task tidak boleh kosong.', 'error'); return; }
+    // Read the date control directly as saving must also catch a cleared deadline.
+    draftTask.dueDate = document.getElementById('detailDueDateInput').value;
+    syncDeadlineReason();
+    const reason = document.getElementById('detailDeadlineChangeReasonInput');
+    if (reason.required && !reason.value.trim()) {
+        showToast('Alasan perubahan deadline wajib diisi, termasuk saat menghapus deadline.', 'error');
+        reason.focus(); return;
+    }
     const saveButton = document.querySelector('#detailModal button[onclick="saveDetailChanges()"]');
     if (saveButton?.disabled) return;
     if (saveButton) { saveButton.disabled = true; saveButton.classList.add('is-busy'); }
@@ -365,6 +569,10 @@ saveDetailChanges = async function () {
             title: draftTask.title, description: draftTask.description || '', status: draftTask.status,
             sub_project_id: draftTask.subProjectId ? Number(draftTask.subProjectId) : null, category: draftTask.category,
             priority: draftTask.priority, assignee_id: Number(draftTask.assigneeId), due_date: draftTask.dueDate || null,
+            start_date: document.getElementById('detailStartDateInput').value || null,
+            completion_notes: document.getElementById('detailCompletionNotesInput').value.trim() || null,
+            blocked_reason: document.getElementById('detailBlockedReasonInput').value.trim() || null,
+            deadline_change_reason: reason.value.trim() || null,
             subtasks: draftTask.subtasks.map(s => ({id: /^\d+$/.test(s.id) ? Number(s.id) : null, title: s.title, done: s.done})),
             comment: draftTask.comments.filter(c => String(c.id).startsWith('c-')).map(c => c.text).join('\n'),
         });
@@ -395,12 +603,13 @@ initSortable = function () {
                 const status = event.to.dataset.status;
                 if (!task || task.status === status) return;
                 try {
-                    await boardRequest(`/tasks/${task.id}/status`, 'PATCH', {status});
+                    const updated = await boardRequest(`/tasks/${task.id}/status`, 'PATCH', {status});
                     if (status === 'done') {
                         const unfinished = task.subtasks.filter(s => !s.done).length;
                         if (unfinished) showToast(`Perhatian: Masih ada ${unfinished} sub-task yang belum selesai pada ${task.code}.`, 'warning');
                     }
-                    task.status = status; renderBoard(); renderSidebarProjectTree();
+                    tasks[tasks.findIndex(item => item.id === task.id)] = toPrototypeTask(updated);
+                    renderBoard(); renderSidebarProjectTree();
                 } catch (error) { renderBoard(); showToast(error.message, 'error'); }
             }});
         sortableInstances.push(instance);
@@ -409,13 +618,38 @@ initSortable = function () {
 
 confirmExportExcel = function () {
     const scope = document.getElementById('exportBoardScope').value;
-    const query = new URLSearchParams({period: selectedExportPeriod});
+    const query = exportDateQuery();
     if (scope !== 'ALL') query.set('project', scope);
     closeExportModal();
     window.location.href = `/board/api/export?${query}`;
 };
 
 document.addEventListener('DOMContentLoaded', () => {
+    const lastPeriod = document.querySelector('.time-filter-btn[data-time="30d"]');
+    const customButton = lastPeriod.cloneNode(true);
+    customButton.dataset.time = 'custom';
+    customButton.setAttribute('onclick', "setTimeFilter('custom')");
+    customButton.textContent = 'Custom';
+    lastPeriod.after(customButton);
+    const dateControls = document.createElement('form');
+    dateControls.id = 'customDateControls';
+    dateControls.className = 'hidden flex flex-wrap items-center gap-1.5';
+    dateControls.addEventListener('submit', applyCustomDateRange);
+    lastPeriod.parentElement.after(dateControls);
+    addTaskField(dateControls, 'customStartDate', 'Tanggal Awal', 'date').required = true;
+    addTaskField(dateControls, 'customEndDate', 'Tanggal Akhir', 'date').required = true;
+    const applyButton = document.createElement('button');
+    applyButton.type = 'submit';
+    applyButton.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-brand-500 bg-brand-600 text-white cursor-pointer';
+    applyButton.textContent = 'Terapkan';
+    dateControls.append(applyButton);
+    const initialDates = new URLSearchParams(window.location.search);
+    if (initialDates.get('period') === 'custom') {
+        document.getElementById('customStartDate').value = initialDates.get('start_date') || '';
+        document.getElementById('customEndDate').value = initialDates.get('end_date') || '';
+        setTimeFilter('custom');
+        applyCustomDateRange({preventDefault() {}});
+    }
     const user = teamMembers.find(member => member.id === currentUserId);
     document.getElementById('mainAppContainer').classList.remove('hidden');
     if (localStorage.getItem('itflow-board-theme') === 'dark') document.documentElement.classList.add('dark');

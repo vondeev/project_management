@@ -30,11 +30,28 @@ return [
 
     'disks' => [
 
+        'uat_evidence' => [
+            'driver' => 'local',
+            'root' => storage_path('app/uat-evidence'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
             'serve' => true,
             'throw' => false,
+            'report' => false,
+        ],
+
+        'uat_evidence' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/uat-evidence'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => true,
             'report' => false,
         ],
 

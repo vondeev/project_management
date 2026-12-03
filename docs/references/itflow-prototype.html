@@ -3134,6 +3134,11 @@
             const dateStamp = new Date().toISOString().slice(0, 10);
             const periodTag = periodKey === 'all' ? 'Semua' : periodKey.toUpperCase();
             const fileName = `Rekap_ITFlow_${periodTag}_${dateStamp}.xlsx`;
+
+            console.log('EXPORT VERSION 4');
+            console.log('Daftar Sheet:', wb.SheetNames);
+            console.log('Data Sub Project:', subProjectRows);
+            console.log('Master Sub Project:', subProjects);
             XLSX.writeFile(wb, fileName);
             showToast(`Laporan ${periodText} (${fileName}) berhasil diunduh!`, 'success');
         }
