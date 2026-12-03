@@ -19,7 +19,7 @@ Route::middleware('guest')->group(function (): void {
 });
 
 Route::middleware(['auth', 'active'])->group(function (): void {
-    Route::get('/chat', [ItFlowChatController::class, 'index'])->name('chat.index');
+    Route::redirect('/chat', '/board')->name('chat.index');
     Route::get('/chat/api/rooms', [ItFlowChatController::class, 'rooms']);
     Route::get('/chat/api/users', [ItFlowChatController::class, 'users']);
     Route::post('/chat/api/private/{user}', [ItFlowChatController::class, 'privateRoom']);

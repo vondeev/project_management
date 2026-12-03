@@ -23,7 +23,7 @@ class ItFlowBoardController extends Controller
         $visible = Task::query()->visibleTo($user);
         $projects = DB::table('projects')->orderBy('id')->get()->keyBy('id');
         $subProjects = DB::table('sub_projects')->orderBy('id')->get()->keyBy('id');
-        $assignees = Task::allowedAssignees($user)->orderBy('name')->get(['id', 'name', 'nip', 'role'])->keyBy('id');
+        $assignees = Task::readableAssignees($user)->orderBy('name')->get(['id', 'name', 'nip', 'role'])->keyBy('id');
         $project = $projects->get($request->integer('project'));
         $subProject = $subProjects->get($request->integer('sub_project'));
         if ($subProject && (int) $subProject->project_id !== (int) ($project->id ?? 0)) {
@@ -73,7 +73,7 @@ class ItFlowBoardController extends Controller
         $subtasksByTask = DB::table('subtasks')->whereIn('task_id', $allTasks->pluck('id'))->orderBy('id')->get()->groupBy('task_id');
         $commentsByTask = DB::table('task_comments')->whereIn('task_id', $allTasks->pluck('id'))
             ->orderBy('id')->get()->groupBy('task_id');
-        $members = Task::allowedAssignees($user)->orderBy('name')->get(['id', 'name', 'nip', 'role'])->map(fn ($member) => [
+        $members = Task::readableAssignees($user)->orderBy('name')->get(['id', 'name', 'nip', 'role'])->map(fn ($member) => [
             'id' => (string) $member->id,
             'name' => $member->name,
             'nip' => $member->nip,
@@ -92,6 +92,9 @@ class ItFlowBoardController extends Controller
         $prototypeData = [
             'userId' => (string) $user->id,
             'role' => $user->role,
+            'canReadAllTasks' => $user->canReadAllItflowTasks(),
+            'canExport' => $user->canExportItflow(),
+            'assignableIds' => Task::allowedAssignees($user)->pluck('id')->map(fn ($id) => (string) $id)->values()->all(),
             'teamMembers' => $members,
             'boards' => $projects->pluck('name', 'prefix'),
             'subProjects' => $subProjects->map(fn ($item) => [

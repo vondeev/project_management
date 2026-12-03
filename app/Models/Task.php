@@ -28,6 +28,13 @@ class Task extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
+        if ($user->canReadAllItflowTasks()) return $query;
+
+        return $query->manageableBy($user);
+    }
+
+    public function scopeManageableBy(Builder $query, User $user): Builder
+    {
         if ($user->canManageItflow()) return $query;
 
         return match ($user->role) {
@@ -55,5 +62,12 @@ class Task extends Model
             'it_staff' => $query->whereKey($user->id),
             default => $query->whereRaw('1 = 0'),
         };
+    }
+
+    public static function readableAssignees(User $user): Builder
+    {
+        return $user->canReadAllItflowTasks()
+            ? User::query()->where('is_active', true)
+            : self::allowedAssignees($user);
     }
 }

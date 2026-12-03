@@ -65,6 +65,982 @@
             box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.25);
         }
     </style>
+
+    <style id="sns-aurora">
+/* ═══════════════════════════════════════════════════════════════
+   SNS AURORA SOFT — layer tema paling akhir.
+   Pastel, kontras lembut, tanpa glow neon. Bentuk/layout lama
+   tidak diubah. Hapus blok <style id="sns-aurora"> untuk revert.
+   "html:is(.dark,:not(.dark)) body" = html:is(.dark,:not(.dark)) body  (agar menang dari blok
+   lama yang memakai html:not(.dark) / html.dark)
+═══════════════════════════════════════════════════════════════ */
+
+/* ── 1. TOKEN ─────────────────────────────────────────────── */
+:root {
+    /* gradien tombol & item aktif: mid-tone lembut, teks putih tetap terbaca */
+    --au-flow: linear-gradient(115deg, #2f9484 0%, #4f7fcb 42%, #7b68cf 74%, #a56bc4 100%);
+    --au-ribbon: linear-gradient(90deg, transparent, #8ad8c3, #8cc9ec, #ab9ae8, #ecaedd, transparent);
+
+    --au-ink: #2a2f4a;
+    --au-todo: #a99be8;
+    --au-prog: #7cc4e8;
+    --au-done: #7fd1b5;
+}
+
+html:not(.dark) {
+    --sns-sidebar-text: #46507a;
+    --sns-sidebar-hover: rgba(255, 255, 255, .72);
+    --sns-sidebar-active: #6d67d0;
+    --sns-main-bg: transparent;
+    --sns-header-bg: rgba(250, 250, 255, .72);
+    --sns-header-border: rgba(150, 150, 210, .22);
+    --sns-toolbar-bg: rgba(250, 250, 255, .55);
+    --sns-toolbar-border: rgba(150, 150, 210, .2);
+    --sns-col-bg: rgba(255, 255, 255, .5);
+    --sns-col-border: rgba(255, 255, 255, .85);
+    --sns-col-title: #34396a;
+
+    --sns-card-bg: #fdfdff;
+    --sns-card-border: #e1e4f3;
+    --sns-card-border-hover: #a7a0e6;
+    --sns-card-shadow: 0 1px 2px rgba(70, 70, 140, .07), 0 8px 16px -10px rgba(90, 80, 170, .22), inset 0 1px 0 #fff;
+    --sns-card-shadow-hover: 0 16px 28px -14px rgba(110, 100, 200, .38), 0 3px 8px -4px rgba(70, 70, 140, .12), inset 0 1px 0 #fff;
+    --sns-spot: rgba(140, 125, 225, .12);
+
+    --sns-input-bg: #f4f5fc;
+    --sns-input-border: #d4d8ec;
+    --sns-input-focus-border: #7b8fe0;
+    --sns-modal-bg: #ffffff;
+    --sns-modal-border: #d4d8ec;
+    --sns-modal-header-bg: #f3f4fc;
+    --sns-backdrop: rgba(40, 40, 90, .45);
+}
+
+html.dark {
+    --sns-sidebar-text: #9aa3c7;
+    --sns-sidebar-hover: rgba(255, 255, 255, .06);
+    --sns-sidebar-active: #6d67d0;
+    --sns-main-bg: transparent;
+    --sns-header-bg: rgba(14, 19, 40, .62);
+    --sns-toolbar-bg: rgba(14, 19, 40, .48);
+    --sns-col-bg: rgba(16, 22, 46, .55);
+    --sns-col-border: rgba(255, 255, 255, .07);
+    --sns-col-title: #b4bde0;
+
+    --sns-card-bg: rgba(24, 32, 58, .86);
+    --sns-card-border: rgba(255, 255, 255, .07);
+    --sns-card-border-hover: rgba(167, 160, 230, .55);
+    --sns-card-shadow: 0 1px 3px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .04);
+    --sns-card-shadow-hover: 0 14px 28px -12px rgba(0, 0, 0, .6), 0 0 0 1px rgba(167, 160, 230, .3);
+    --sns-spot: rgba(167, 160, 230, .14);
+
+    --sns-input-focus-border: #a7a0e6;
+}
+
+/* ── 2. LATAR AURORA PASTEL ───────────────────────────────── */
+html:not(.dark) body {
+    background-color: #eef0fa !important;
+    background-image: none !important;
+}
+
+html.dark body {
+    background-color: #0c1020 !important;
+    background-image: none !important;
+}
+
+html:not(.dark) body::before {
+    background:
+        radial-gradient(44% 40% at 10% 12%, rgba(120, 215, 190, .5), transparent 72%),
+        radial-gradient(42% 42% at 88% 8%, rgba(160, 140, 235, .45), transparent 72%),
+        radial-gradient(46% 42% at 72% 94%, rgba(120, 200, 240, .45), transparent 72%),
+        radial-gradient(38% 38% at 6% 90%, rgba(240, 165, 215, .36), transparent 72%) !important;
+}
+
+html.dark body::before {
+    background:
+        radial-gradient(44% 40% at 10% 12%, rgba(60, 170, 150, .3), transparent 72%),
+        radial-gradient(42% 42% at 88% 8%, rgba(110, 90, 210, .4), transparent 72%),
+        radial-gradient(46% 42% at 72% 94%, rgba(70, 150, 210, .28), transparent 72%),
+        radial-gradient(38% 38% at 6% 90%, rgba(190, 100, 190, .24), transparent 72%) !important;
+}
+
+/* tirai aurora lembut */
+html::after {
+    content: "";
+    position: fixed;
+    left: -25%;
+    right: -25%;
+    top: -16%;
+    height: 64vh;
+    z-index: -2;
+    pointer-events: none;
+    background: linear-gradient(100deg,
+            transparent 6%,
+            rgba(130, 220, 195, .7) 26%,
+            rgba(130, 205, 240, .6) 44%,
+            rgba(170, 150, 238, .65) 62%,
+            rgba(240, 170, 220, .5) 80%,
+            transparent 94%);
+    filter: blur(72px);
+    opacity: .55;
+    transform: skewY(-7deg);
+    animation: au-drift 30s ease-in-out infinite alternate;
+    will-change: transform;
+}
+
+html.dark::after {
+    opacity: .36;
+}
+
+@keyframes au-drift {
+    from {
+        transform: translate3d(-4%, 0, 0) skewY(-7deg);
+    }
+
+    to {
+        transform: translate3d(5%, 6vh, 0) skewY(-3deg);
+    }
+}
+
+html:is(.dark, :not(.dark)) body::after {
+    background: radial-gradient(560px circle at var(--px, 72%) var(--py, 8%), rgba(150, 135, 230, .1), transparent 65%) !important;
+}
+
+/* ── 3. SIDEBAR: panel gradien aurora pastel ───────────────── */
+html:is(.dark,:not(.dark)) body #appSidebar {
+    backdrop-filter: blur(16px) saturate(1.3);
+    -webkit-backdrop-filter: blur(16px) saturate(1.3);
+}
+
+html:not(.dark) body #appSidebar {
+    background-color: #dfe8f6 !important;
+    background-image: linear-gradient(170deg, #d7ece8 0%, #dde5f7 46%, #eadff4 100%) !important;
+    border-right: 1px solid rgba(150, 150, 210, .28) !important;
+    box-shadow: 4px 0 22px -12px rgba(90, 80, 170, .3) !important;
+}
+
+html:not(.dark) body #appSidebar .h-14 {
+    background-color: rgba(255, 255, 255, .38) !important;
+    border-bottom: 1px solid rgba(150, 150, 210, .2) !important;
+}
+
+html.dark body #appSidebar {
+    background-color: #10172b !important;
+    background-image: linear-gradient(170deg, #0f1c28 0%, #131a34 50%, #1b1632 100%) !important;
+    border-right: 1px solid rgba(255, 255, 255, .06) !important;
+}
+
+html.dark body #appSidebar .h-14 {
+    background-color: rgba(255, 255, 255, .03) !important;
+}
+
+html:not(.dark) body #appSidebar [class*="text-\[10px\]"][class*="uppercase"],
+html:not(.dark) body #appSidebar .block.text-\[10px\] {
+    color: #5d6690 !important;
+}
+
+/* item biasa */
+html:not(.dark) body #navAllBoardsBtn:hover,
+html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):hover {
+    background-color: rgba(255, 255, 255, .72) !important;
+    color: var(--au-ink) !important;
+}
+
+/* item aktif: gradien aurora lembut */
+html:not(.dark) body:not(.dashboard-mode) #navAllBoardsBtn.active-scope,
+html:not(.dark) body:not(.dashboard-mode) #navAllBoardsBtn[class*="bg-brand-600"],
+html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-600"],
+html.dark body:not(.dashboard-mode) #navAllBoardsBtn.active-scope,
+html.dark body:not(.dashboard-mode) #navAllBoardsBtn[class*="bg-brand-600"],
+html.dark body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-600"],
+html:is(.dark,:not(.dark)) body.dashboard-mode .sns-dashboard-link {
+    background-color: transparent !important;
+    background-image: var(--au-flow) !important;
+    color: #fff !important;
+    box-shadow: 0 8px 18px -10px rgba(100, 90, 200, .6), inset 0 1px 0 rgba(255, 255, 255, .2) !important;
+}
+
+html:is(.dark,:not(.dark)) body #sidebarProjectTree button[onclick^="selectSidebarScope"][class*="bg-emerald-600"] {
+    background-color: transparent !important;
+    background-image: linear-gradient(115deg, #2f9484, #3a8fae) !important;
+    color: #fff !important;
+    box-shadow: 0 8px 16px -10px rgba(40, 140, 150, .6) !important;
+}
+
+/* induk terpilih: tint lembut */
+html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-50"] {
+    background-color: rgba(255, 255, 255, .85) !important;
+    color: #4a46b0 !important;
+}
+
+html.dark body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-50"] {
+    background-color: rgba(167, 160, 230, .16) !important;
+    color: #cfcaf7 !important;
+}
+
+/* + Project: chip dengan border gradien aurora */
+html:not(.dark) body #appSidebar button[onclick="openNewBoardModal()"] {
+    border: 1px solid transparent !important;
+    background:
+        linear-gradient(rgba(255, 255, 255, .92), rgba(255, 255, 255, .92)) padding-box,
+        linear-gradient(115deg, #8ad8c3, #ab9ae8, #ecaedd) border-box !important;
+    color: #3d3f86 !important;
+}
+
+html.dark body #appSidebar button[onclick="openNewBoardModal()"] {
+    border: 1px solid transparent !important;
+    background:
+        linear-gradient(#141b36, #141b36) padding-box,
+        linear-gradient(115deg, #5fbfa8, #8d80e0, #d68fc6) border-box !important;
+    color: #dcd8fa !important;
+}
+
+html:is(.dark,:not(.dark)) body #appSidebar button[onclick="openNewBoardModal()"]:hover {
+    filter: brightness(1.04);
+}
+
+/* ── 4. HEADER & TOOLBAR ──────────────────────────────────── */
+html:not(.dark) body header.h-14 {
+    box-shadow: 0 1px 0 rgba(150, 150, 210, .2), 0 14px 28px -24px rgba(90, 80, 170, .4) !important;
+}
+
+header.h-14::after {
+    background: var(--au-ribbon) !important;
+    background-size: 220% 100% !important;
+    opacity: .75;
+}
+
+header.h-14::before {
+    background: linear-gradient(105deg, transparent 40%, rgba(150, 135, 230, .12) 50%, transparent 60%);
+    background-size: 300% 100%;
+    background-position: 150% 0;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+    html:not(.dark) body header.h-14 :is(h1, h2) {
+        background-image: linear-gradient(90deg, #2a2f4a, #5a5fc7 85%) !important;
+    }
+
+    html.dark body header.h-14 :is(h1, h2) {
+        background-image: linear-gradient(90deg, #ffffff, #c9c4f5 85%) !important;
+    }
+}
+
+html:not(.dark) body header.h-14 button:not([class*="bg-brand-"]):not([class*="bg-emerald-"]):hover {
+    background-color: rgba(130, 120, 215, .12);
+    box-shadow: 0 0 0 1px rgba(130, 120, 215, .24);
+}
+
+html:is(.dark,:not(.dark)) body #itflowBoardToolbar,
+html:is(.dark,:not(.dark)) body div[class*="bg-white/80"][class*="border-b"] {
+    background-color: var(--sns-toolbar-bg) !important;
+    backdrop-filter: blur(14px) saturate(1.3);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+}
+
+html:not(.dark) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) {
+    border-color: rgba(150, 150, 210, .22) !important;
+}
+
+html:not(.dark) body #searchInput {
+    border-width: 1px !important;
+}
+
+/* ── 5. KOLOM: tint lembut per kolom ──────────────────────── */
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] {
+    border-color: var(--sns-col-border) !important;
+}
+
+html:not(.dark) body main .grid>div[class*="rounded-2xl"] {
+    box-shadow: 0 12px 28px -20px rgba(90, 80, 170, .4), 0 1px 2px rgba(70, 70, 140, .08) !important;
+}
+
+html:not(.dark) body main .grid>div:has(> div > #col-todo) {
+    --col-accent: var(--au-todo);
+    background-color: rgba(214, 205, 248, .55) !important;
+}
+
+html:not(.dark) body main .grid>div:has(> div > #col-in_progress) {
+    --col-accent: var(--au-prog) !important;
+    background-color: rgba(190, 224, 246, .55) !important;
+}
+
+html:not(.dark) body main .grid>div:has(> div > #col-done) {
+    --col-accent: var(--au-done) !important;
+    background-color: rgba(190, 234, 220, .58) !important;
+}
+
+html.dark body main .grid>div:has(> div > #col-todo) {
+    --col-accent: var(--au-todo);
+    background-color: rgba(125, 105, 205, .16) !important;
+}
+
+html.dark body main .grid>div:has(> div > #col-in_progress) {
+    --col-accent: var(--au-prog) !important;
+    background-color: rgba(70, 150, 200, .16) !important;
+}
+
+html.dark body main .grid>div:has(> div > #col-done) {
+    --col-accent: var(--au-done) !important;
+    background-color: rgba(60, 170, 140, .16) !important;
+}
+
+/* garis atas kolom: tanpa glow neon */
+html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"]::before {
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--col-accent) 40%, transparent);
+    opacity: .85;
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div:has(.sortable-ghost) {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--col-accent) 40%, transparent), 0 20px 40px -24px var(--col-accent) !important;
+}
+
+html:is(.dark,:not(.dark)) body div:has(> div > #col-todo) span.w-2\.5 {
+    background: var(--au-todo) !important;
+    box-shadow: 0 0 0 4px rgba(169, 155, 232, .22) !important;
+}
+
+html:is(.dark,:not(.dark)) body div:has(> div > #col-in_progress) span.w-2\.5 {
+    background: var(--au-prog) !important;
+    box-shadow: 0 0 0 4px rgba(124, 196, 232, .22) !important;
+}
+
+html:is(.dark,:not(.dark)) body div:has(> div > #col-done) span.w-2\.5 {
+    background: var(--au-done) !important;
+    box-shadow: 0 0 0 4px rgba(127, 209, 181, .22) !important;
+}
+
+div:has(> div > #col-in_progress) span.w-2\.5::after {
+    background: var(--au-prog);
+}
+
+html:is(.dark,:not(.dark)) body #count-todo {
+    background: rgba(169, 155, 232, .28) !important;
+    color: #4a3fa8 !important;
+}
+
+html:is(.dark,:not(.dark)) body #count-in_progress {
+    background: rgba(124, 196, 232, .3) !important;
+    color: #1f6a8c !important;
+}
+
+html:is(.dark,:not(.dark)) body [id^="count-done"] {
+    background: rgba(127, 209, 181, .32) !important;
+    color: #1d6b55 !important;
+}
+
+html.dark body #count-todo {
+    color: #cfc8fa !important;
+}
+
+html.dark body #count-in_progress {
+    color: #a9dcf2 !important;
+}
+
+html.dark body [id^="count-done"] {
+    color: #a6e6d0 !important;
+}
+
+/* ── 6. KARTU ─────────────────────────────────────────────── */
+.kanban-task-card::before {
+    background: linear-gradient(180deg, #8ad8c3, #8cc9ec 40%, #ab9ae8 75%, #ecaedd);
+    box-shadow: 0 0 8px rgba(150, 135, 230, .35);
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) {
+    background-color: var(--sns-card-bg) !important;
+    position: relative;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]) {
+    border-color: var(--sns-card-border) !important;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]):hover {
+    border-color: var(--sns-card-border-hover) !important;
+}
+
+html:is(.dark,:not(.dark)) body #col-todo .kanban-task-card {
+    background-image: linear-gradient(135deg, rgba(169, 155, 232, .12), transparent 50%) !important;
+}
+
+html:is(.dark,:not(.dark)) body #col-in_progress .kanban-task-card {
+    background-image: linear-gradient(135deg, rgba(124, 196, 232, .14), transparent 50%) !important;
+}
+
+html:is(.dark,:not(.dark)) body #col-done .kanban-task-card {
+    background-image: linear-gradient(135deg, rgba(127, 209, 181, .16), transparent 50%) !important;
+}
+
+.sortable-chosen .kanban-task-card {
+    box-shadow: 0 0 0 2px rgba(150, 135, 230, .5) !important;
+}
+
+html:is(.dark,:not(.dark)) body .kanban-column .h-full[class*="bg-brand-500"] {
+    background-color: transparent !important;
+    background-image: linear-gradient(90deg, #7cc4e8, #a393e6) !important;
+}
+
+html:is(.dark,:not(.dark)) body .kanban-column .h-full[class*="bg-emerald-500"] {
+    background-color: transparent !important;
+    background-image: linear-gradient(90deg, #7fd1b5, #7cc4e8) !important;
+}
+
+/* ── 7. TOMBOL & BADGE ────────────────────────────────────── */
+html:is(.dark,:not(.dark)) body button.primary,
+html:is(.dark,:not(.dark)) body button[class~="bg-brand-600"],
+html:is(.dark,:not(.dark)) body :is(header, main) button.bg-brand-600 {
+    background-color: transparent !important;
+    background-image: var(--au-flow) !important;
+    color: #fff !important;
+    border-color: transparent !important;
+    box-shadow: 0 10px 20px -12px rgba(100, 90, 200, .6), inset 0 1px 0 rgba(255, 255, 255, .2) !important;
+}
+
+html:is(.dark,:not(.dark)) body button.primary:hover,
+html:is(.dark,:not(.dark)) body button[class~="bg-brand-600"]:hover {
+    filter: brightness(1.06);
+}
+
+html:is(.dark,:not(.dark)) body #btnExportExcel {
+    background-color: transparent !important;
+    background-image: linear-gradient(115deg, #2f9484, #3a8fae) !important;
+    box-shadow: 0 10px 18px -12px rgba(40, 140, 150, .6) !important;
+}
+
+html:not(.dark) body :is(#activeRolePill, #activeScopeBoardBadge) {
+    background: rgba(150, 135, 230, .16) !important;
+    color: #4a46b0 !important;
+    border-color: rgba(150, 135, 230, .32) !important;
+}
+
+html.dark body :is(#activeRolePill, #activeScopeBoardBadge) {
+    background: rgba(167, 160, 230, .16) !important;
+    color: #cfcaf7 !important;
+    border-color: rgba(167, 160, 230, .3) !important;
+}
+
+/* ── 8. PALET TEKS & PERMUKAAN (light): biru pekat → netral lembut ── */
+html:not(.dark) body .text-slate-400 {
+    color: #8087a6;
+}
+
+html:not(.dark) body .text-slate-500 {
+    color: #666d8f;
+}
+
+html:not(.dark) body .text-slate-600 {
+    color: #4d5477;
+}
+
+html:not(.dark) body :is(.text-slate-700, .text-slate-800, .text-slate-900) {
+    color: var(--au-ink);
+}
+
+html:not(.dark) body :is(.text-brand-500, .text-brand-600, .text-brand-700) {
+    color: #5a5fc7;
+}
+
+html:not(.dark) body .bg-slate-50 {
+    background-color: #f5f6fc;
+}
+
+html:not(.dark) body :is(.bg-slate-100, .hover\:bg-slate-100:hover) {
+    background-color: #eceef8;
+}
+
+html:not(.dark) body .bg-brand-50 {
+    background-color: #e8eafb;
+}
+
+html:not(.dark) body [class*="border-slate-100"]:not([class*="border-l-"]) {
+    border-color: #e6e8f5;
+}
+
+html:not(.dark) body :is([class*="border-slate-200"], [class*="border-slate-300"]):not([class*="border-l-"]) {
+    border-color: #d4d8ec;
+}
+
+html:not(.dark) body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    background-color: #f4f5fc;
+    border-color: #d4d8ec;
+    color: var(--au-ink);
+}
+
+html:not(.dark) body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus {
+    background-color: #fff;
+    border-color: #7b8fe0;
+    box-shadow: 0 0 0 4px rgba(130, 120, 215, .16);
+}
+
+html.dark body :is(.dark\:text-brand-300, .dark\:text-brand-400, .text-brand-500) {
+    color: #b8b4f0;
+}
+
+/* ── 9. FOKUS, SELEKSI, SCROLLBAR ─────────────────────────── */
+::selection {
+    background: #8a7fdc;
+    color: #fff;
+}
+
+html:is(.dark,:not(.dark)) body :focus-visible {
+    outline: 2px solid #8a85e0 !important;
+    outline-offset: 2px;
+}
+
+html:is(.dark,:not(.dark)) body .kanban-scroll::-webkit-scrollbar-thumb,
+html:is(.dark,:not(.dark)) body #appSidebar ::-webkit-scrollbar-thumb {
+    background: rgba(140, 125, 225, .32);
+}
+
+/* ── 10. LOGIN (hanya ada di prototype) ───────────────────── */
+#loginScreen {
+    background: transparent !important;
+}
+
+html:not(.dark) #loginScreen>div {
+    background: rgba(255, 255, 255, .72) !important;
+    border: 1px solid rgba(255, 255, 255, .9) !important;
+    backdrop-filter: blur(22px) saturate(1.4);
+    -webkit-backdrop-filter: blur(22px) saturate(1.4);
+    box-shadow: 0 30px 70px -34px rgba(90, 80, 170, .4) !important;
+}
+
+html.dark #loginScreen>div {
+    background: rgba(16, 22, 46, .66) !important;
+    border-color: rgba(255, 255, 255, .08) !important;
+    backdrop-filter: blur(22px) saturate(1.4);
+    -webkit-backdrop-filter: blur(22px) saturate(1.4);
+}
+
+[class*="from-brand-600"][class*="to-indigo-600"] {
+    background-image: linear-gradient(135deg, #3fa797, #7b68cf) !important;
+}
+
+/* ── 11. HEMAT GERAK ──────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+
+    html::after,
+    body::before {
+        animation: none !important;
+    }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   12. SOLID & PROFESIONAL
+   Latar tetap aurora lembut, tetapi semua yang dibaca/diklik
+   (header, toolbar, kolom, kartu, modal, form, teks) dibuat solid,
+   berborder jelas, dan berkontras tinggi supaya tegas dan nyaman.
+═══════════════════════════════════════════════════════════════ */
+
+/* ── 12.1 Token: permukaan solid ──────────────────────────── */
+html:not(.dark) {
+    --au-ink: #161a38;
+    --sns-sidebar-text: #2c3360;
+    --sns-header-bg: rgba(255, 255, 255, .93);
+    --sns-header-border: #cfd4ea;
+    --sns-toolbar-bg: rgba(255, 255, 255, .88);
+    --sns-toolbar-border: #d0d5ea;
+    --sns-card-bg: #ffffff;
+    --sns-card-border: #c9cfe8;
+    --sns-card-border-hover: #8b7be0;
+    --sns-card-shadow: 0 1px 2px rgba(30, 35, 90, .10), 0 6px 14px -8px rgba(60, 60, 150, .32);
+    --sns-card-shadow-hover: 0 16px 28px -14px rgba(90, 80, 200, .5), 0 2px 6px rgba(30, 35, 90, .12);
+    --sns-col-title: #161a38;
+    --sns-modal-bg: #ffffff;
+    --sns-modal-header-bg: #eef0fb;
+    --sns-modal-border: #c9cfe8;
+}
+
+html.dark {
+    --sns-sidebar-text: #c2c9e8;
+    --sns-header-bg: rgba(12, 17, 36, .94);
+    --sns-header-border: #2a3358;
+    --sns-toolbar-bg: rgba(12, 17, 36, .86);
+    --sns-card-bg: #1b2344;
+    --sns-card-border: #2f3965;
+    --sns-card-border-hover: #a7a0e6;
+    --sns-card-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 14px -8px rgba(0, 0, 0, .6);
+    --sns-card-shadow-hover: 0 16px 30px -14px rgba(0, 0, 0, .75), 0 0 0 1px rgba(167, 160, 230, .45);
+    --sns-col-title: #eef1ff;
+    --sns-modal-bg: #141b38;
+    --sns-modal-header-bg: #1b2344;
+    --sns-modal-border: #323d6c;
+}
+
+/* ── 12.2 Tipografi: lebih tebal & kontras ─────────────────── */
+html:is(.dark,:not(.dark)) body {
+    font-weight: 500;
+    text-rendering: optimizeLegibility;
+}
+
+html:not(.dark) body .text-slate-400 {
+    color: #6b7396;
+}
+
+html:not(.dark) body .text-slate-500 {
+    color: #565e82;
+}
+
+html:not(.dark) body .text-slate-600 {
+    color: #3e4568;
+}
+
+html:not(.dark) body :is(.text-slate-700, .text-slate-800, .text-slate-900) {
+    color: var(--au-ink);
+}
+
+html:not(.dark) body :is(input, textarea)::placeholder {
+    color: #7a82a6;
+}
+
+html.dark body :is(.text-slate-400, .dark\:text-slate-400) {
+    color: #a9b1d4;
+}
+
+html.dark body .text-slate-500 {
+    color: #98a1c8;
+}
+
+html.dark body :is(.dark\:text-slate-300, .text-slate-300) {
+    color: #d3d9f3;
+}
+
+html.dark body :is(.dark\:text-slate-200, .dark\:text-slate-100, .text-slate-100) {
+    color: #f1f4ff;
+}
+
+/* ── 12.3 Header & toolbar: solid, garis tegas ─────────────── */
+html:is(.dark,:not(.dark)) body header.h-14 {
+    background-color: var(--sns-header-bg) !important;
+    border-bottom: 1px solid var(--sns-header-border) !important;
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+
+    html:is(.dark,:not(.dark)) body header.h-14 :is(h1, h2) {
+        background: none !important;
+        -webkit-text-fill-color: currentColor !important;
+        color: var(--au-ink) !important;
+        font-weight: 700;
+        font-size: 1.0625rem;
+        letter-spacing: -.01em;
+    }
+
+    html.dark body header.h-14 :is(h1, h2) {
+        color: #f4f6ff !important;
+    }
+}
+
+html:is(.dark,:not(.dark)) body #itflowBoardToolbar,
+html:is(.dark,:not(.dark)) body div[class*="bg-white/80"][class*="border-b"] {
+    background-color: var(--sns-toolbar-bg) !important;
+    border-bottom: 1px solid var(--sns-toolbar-border) !important;
+}
+
+html:not(.dark) body #searchInput {
+    background-color: #fff !important;
+    border: 1.5px solid #c3c9e4 !important;
+    color: var(--au-ink) !important;
+    font-weight: 600;
+}
+
+html.dark body #searchInput {
+    background-color: #0f1630 !important;
+    border: 1.5px solid #33406e !important;
+    color: #f1f4ff !important;
+    font-weight: 600;
+}
+
+html:not(.dark) body div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"] {
+    background: #e4e7f6 !important;
+    border: 1px solid #cfd4ea !important;
+}
+
+html.dark body div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"] {
+    background: #141b38 !important;
+    border: 1px solid #2a3358 !important;
+}
+
+html:not(.dark) body .time-filter-btn {
+    color: #3e4568;
+    font-weight: 600;
+}
+
+html:not(.dark) body .time-filter-btn[class~="bg-white"] {
+    background: #fff !important;
+    color: var(--au-ink) !important;
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(30, 35, 90, .2), inset 0 0 0 1px #c3c9e4 !important;
+}
+
+html.dark body .time-filter-btn[class~="bg-white"] {
+    background: #2a3466 !important;
+    color: #fff !important;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px #4a5694 !important;
+}
+
+/* ── 12.4 Sidebar: item tegas ──────────────────────────────── */
+html:not(.dark) body #appSidebar {
+    border-right: 1px solid #c3c9e4 !important;
+}
+
+html:is(.dark,:not(.dark)) body #navAllBoardsBtn,
+html:is(.dark,:not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"] {
+    font-weight: 700 !important;
+    border: 1px solid transparent !important;
+}
+
+html:not(.dark) body #navAllBoardsBtn:hover,
+html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):hover {
+    background-color: #fff !important;
+    border-color: #cfd4ea !important;
+}
+
+html:not(.dark) body #appSidebar [class*="text-\[10px\]"][class*="uppercase"],
+html:not(.dark) body #appSidebar .block.text-\[10px\] {
+    color: #4c5580 !important;
+    font-weight: 700 !important;
+}
+
+/* ── 12.5 Kolom: panel tint pekat + header berpita ─────────── */
+html:not(.dark) body main .grid>div:has(> div > #col-todo) {
+    background-color: rgba(222, 214, 250, .84) !important;
+}
+
+html:not(.dark) body main .grid>div:has(> div > #col-in_progress) {
+    background-color: rgba(200, 230, 248, .84) !important;
+}
+
+html:not(.dark) body main .grid>div:has(> div > #col-done) {
+    background-color: rgba(200, 238, 226, .86) !important;
+}
+
+html.dark body main .grid>div:has(> div > #col-todo) {
+    background-color: rgba(125, 105, 205, .2) !important;
+}
+
+html.dark body main .grid>div:has(> div > #col-in_progress) {
+    background-color: rgba(70, 150, 200, .2) !important;
+}
+
+html.dark body main .grid>div:has(> div > #col-done) {
+    background-color: rgba(60, 170, 140, .2) !important;
+}
+
+html:not(.dark) body main .grid>div:has(> div > .kanban-column) {
+    border: 1px solid color-mix(in srgb, var(--col-accent) 55%, #ffffff) !important;
+}
+
+html.dark body main .grid>div:has(> div > .kanban-column) {
+    border: 1px solid color-mix(in srgb, var(--col-accent) 38%, #0c1020) !important;
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"]>div:first-child {
+    background: color-mix(in srgb, var(--col-accent) 24%, transparent) !important;
+    border-bottom: 1px solid color-mix(in srgb, var(--col-accent) 50%, transparent) !important;
+    padding-top: .7rem;
+    padding-bottom: .7rem;
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] h2,
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"]:hover h2 {
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: var(--au-ink) !important;
+}
+
+html.dark body main .grid>div[class*="rounded-2xl"] h2,
+html.dark body main .grid>div[class*="rounded-2xl"]:hover h2 {
+    color: #f1f4ff !important;
+}
+
+/* hitungan = pil solid, teks putih */
+html:is(.dark,:not(.dark)) body #count-todo,
+html:is(.dark,:not(.dark)) body #count-in_progress,
+html:is(.dark,:not(.dark)) body [id^="count-done"] {
+    color: #fff !important;
+    font-weight: 700 !important;
+    min-width: 24px;
+    text-align: center;
+}
+
+html:is(.dark,:not(.dark)) body #count-todo {
+    background: #6f5ed0 !important;
+}
+
+html:is(.dark,:not(.dark)) body #count-in_progress {
+    background: #2282b3 !important;
+}
+
+html:is(.dark,:not(.dark)) body [id^="count-done"] {
+    background: #238a68 !important;
+}
+
+/* tombol + kolom: kotak solid, terisi warna kolom saat hover */
+html:not(.dark) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] {
+    background: #fff !important;
+    border: 1px solid color-mix(in srgb, var(--col-accent) 65%, #ffffff) !important;
+    color: var(--au-ink) !important;
+}
+
+html.dark body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] {
+    background: #222b52 !important;
+    border: 1px solid color-mix(in srgb, var(--col-accent) 50%, #222b52) !important;
+    color: #eef1ff !important;
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] {
+    width: 30px;
+    height: 30px;
+    padding: 0 !important;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 10px !important;
+    transition: background-color .15s, color .15s, transform .15s !important;
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"]:hover {
+    background: var(--col-accent) !important;
+    color: #fff !important;
+    transform: translateY(-1px);
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] svg {
+    color: inherit !important;
+}
+
+/* ── 12.6 Kartu: solid, border jelas, strip status di kiri ─── */
+#col-todo {
+    --stripe: #8b7be0;
+}
+
+#col-in_progress {
+    --stripe: #3fa3da;
+}
+
+#col-done {
+    --stripe: #3bb08b;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) {
+    border-radius: 14px !important;
+    background-color: var(--sns-card-bg) !important;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]) {
+    border-width: 1px !important;
+    border-color: var(--sns-card-border) !important;
+    box-shadow: var(--sns-card-shadow);
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]):hover {
+    border-color: var(--sns-card-border-hover) !important;
+    box-shadow: var(--sns-card-shadow-hover) !important;
+}
+
+/* strip status permanen (blade: ::before, prototype: inset shadow) */
+.kanban-task-card::before {
+    opacity: 1 !important;
+    transform: none !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 5px !important;
+    border-radius: 14px 0 0 14px !important;
+    box-shadow: none !important;
+    background: var(--stripe, #8b7be0) !important;
+}
+
+html:is(.dark,:not(.dark)) body .kanban-column>[data-id]:not(.kanban-task-card):not([class*="border-rose"]) {
+    box-shadow: inset 5px 0 0 var(--stripe, #8b7be0), var(--sns-card-shadow) !important;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) h3 {
+    color: var(--au-ink) !important;
+    font-weight: 700 !important;
+    font-size: 13.5px !important;
+    line-height: 1.4 !important;
+}
+
+html.dark body :is(.kanban-task-card, .kanban-column>[data-id]) h3 {
+    color: #f4f6ff !important;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) .font-mono {
+    font-weight: 700;
+}
+
+html:not(.dark) body :is(.kanban-task-card, .kanban-column>[data-id]) [class*="border-t"] {
+    border-color: #dde0f1 !important;
+}
+
+html.dark body :is(.kanban-task-card, .kanban-column>[data-id]) [class*="border-t"] {
+    border-color: #2a3358 !important;
+}
+
+/* progres sub-task lebih tebal & jelas */
+html:not(.dark) body .kanban-column .h-1\.5 {
+    height: 6px;
+    background-color: #e1e4f4;
+}
+
+html.dark body .kanban-column .h-1\.5 {
+    height: 6px;
+    background-color: #26305a;
+}
+
+/* ── 12.7 Modal & form: panel solid, pita aurora di atas ───── */
+html:is(.dark,:not(.dark)) body dialog.board-modal[open],
+html:is(.dark,:not(.dark)) body [class*="shadow-2xl"][class*="rounded-2xl"] {
+    border: 1px solid var(--sns-modal-border) !important;
+    border-radius: 16px !important;
+    background: linear-gradient(90deg, #4fc2a6, #5aa9e6, #8b7be0, #d986c8) top left / 100% 4px no-repeat, var(--sns-modal-bg) !important;
+    box-shadow: 0 30px 70px -20px rgba(40, 40, 120, .5), 0 2px 8px rgba(0, 0, 0, .1) !important;
+}
+
+html:not(.dark) body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    background-color: #fff;
+    border: 1.5px solid #c3c9e4;
+    border-radius: 10px;
+}
+
+html.dark body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    border: 1.5px solid #33406e;
+    border-radius: 10px;
+}
+
+html:not(.dark) body dialog.board-modal footer button:not(.primary) {
+    background: #fff !important;
+    border: 1.5px solid #c3c9e4 !important;
+    color: var(--au-ink) !important;
+    font-weight: 600;
+}
+
+html:not(.dark) body dialog.board-modal footer button:not(.primary):hover {
+    background: #f1f2fb !important;
+}
+
+html.dark body dialog.board-modal footer button:not(.primary) {
+    background: #1b2344 !important;
+    border: 1.5px solid #323d6c !important;
+    color: #eef1ff !important;
+    font-weight: 600;
+}
+
+html.dark body dialog.board-modal footer button:not(.primary):hover {
+    background: #26305a !important;
+}
+
+/* ── 12.8 Badge ────────────────────────────────────────────── */
+html:is(.dark,:not(.dark)) body :is(#activeRolePill, #activeScopeBoardBadge) {
+    font-weight: 700 !important;
+}
+
+    </style>
 </head>
 <body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased selection:bg-brand-500 selection:text-white">
 

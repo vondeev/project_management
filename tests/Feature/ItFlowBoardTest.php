@@ -18,8 +18,95 @@ class ItFlowBoardTest extends TestCase
         return User::findOrFail($id);
     }
 
+    public function test_configured_export_only_tl_can_download_only_his_visible_tasks(): void
+    {
+        $juhdi = $this->user('tl', '2302540426');
+        $otherTl = $this->user('tl', '0000000902');
+        $ownStaff = $this->user('it_staff', '0000000903');
+        $outsideStaff = $this->user('it_staff', '0000000904');
+        $atl = $this->user('atl', '0000000905');
+        config(['itflow.cross_team_reader_id' => null, 'itflow.export_reader_id' => (string) $juhdi->id]);
+        DB::table('tl_staff')->insert(['tl_id' => $juhdi->id, 'staff_id' => $ownStaff->id]);
+
+        $project = $this->actingAs($atl)->postJson('/board/api/projects', ['name' => 'Export Scope', 'prefix' => 'EXP'])->assertCreated()->json();
+        $payload = ['project_id' => $project['id'], 'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high'];
+        $inside = $this->postJson('/board/api/tasks', $payload + ['title' => 'Inside Juhdi team', 'assignee_id' => $ownStaff->id])->assertCreated()->json();
+        $outside = $this->postJson('/board/api/tasks', $payload + ['title' => 'Outside Juhdi team', 'assignee_id' => $outsideStaff->id])->assertCreated()->json();
+
+        $this->actingAs($juhdi)->get('/board')->assertOk()->assertSee('"canExport":true', false)
+            ->assertSee('Inside Juhdi team')->assertDontSee('Outside Juhdi team')->assertDontSee('user-management-trigger');
+        $this->getJson('/board/api/export?period=all&preview=1')->assertJsonPath('count', 1);
+        $this->getJson('/board/api/export?period=all&project=EXP&pic='.$ownStaff->id.'&preview=1')->assertJsonPath('count', 1);
+        $this->getJson('/board/api/export?period=all&pic='.$outsideStaff->id.'&preview=1')->assertJsonPath('count', 0);
+        $this->get('/board/api/export?period=all')->assertOk()->assertDownload();
+        $this->getJson('/board/api/users')->assertForbidden();
+        $this->actingAs($otherTl)->get('/board')->assertSee('"canExport":false', false);
+        $this->get('/board/api/export?period=all&preview=1')->assertForbidden();
+
+        DB::table('tasks')->whereIn('id', [$inside['id'], $outside['id']])->delete();
+        config(['itflow.export_reader_id' => null]);
+    }
+
+    public function test_configured_tl_can_read_and_export_other_pic_without_mutation_or_user_management(): void
+    {
+        config(['itflow.export_reader_id' => null]);
+        $specialTl = $this->user('tl', '2303550431');
+        $otherTl = $this->user('tl', '0000000802');
+        $outsideStaff = $this->user('it_staff', '0000000803');
+        $atl = $this->user('atl', '0000000804');
+        $manager = $this->user('manager_it', '0000000805');
+        config(['itflow.cross_team_reader_id' => (string) $specialTl->id]);
+
+        $this->actingAs($atl);
+        $project = $this->postJson('/board/api/projects', ['name' => 'Outside Project', 'prefix' => 'OUT'])->assertCreated()->json();
+        $otherProject = $this->postJson('/board/api/projects', ['name' => 'Other Project', 'prefix' => 'OTH'])->assertCreated()->json();
+        $outside = $this->postJson('/board/api/tasks', [
+            'project_id' => $project['id'], 'title' => 'Outside scope task', 'status' => 'todo',
+            'category' => 'maintenance', 'priority' => 'high', 'assignee_id' => $outsideStaff->id,
+        ])->assertCreated()->json();
+        $other = $this->postJson('/board/api/tasks', [
+            'project_id' => $otherProject['id'], 'title' => 'Outside other project', 'status' => 'todo',
+            'category' => 'maintenance', 'priority' => 'high', 'assignee_id' => $outsideStaff->id,
+        ])->assertCreated()->json();
+
+        $this->actingAs($specialTl)->get('/board')->assertOk()->assertSee('Outside scope task')
+            ->assertSee('itflowData.canReadAllTasks ? teamMembers.map(m => m.id)', false)
+            ->assertSee('"canExport":true', false)->assertSee('"assignableIds":["'.$specialTl->id.'"]', false)
+            ->assertSee("btnExportExcel.classList.toggle('hidden', !itflowData.canExport)", false)
+            ->assertDontSee('user-management-trigger');
+        $this->get('/board?pic='.$outsideStaff->id)->assertOk()->assertSee('Outside scope task');
+        $this->getJson('/board/api/meta')->assertJsonFragment(['id' => $outsideStaff->id]);
+        $this->getJson('/board/api/tasks/'.$outside['id'])->assertOk()->assertJsonPath('assignee_id', $outsideStaff->id);
+        $this->getJson('/board/api/export?period=all&preview=1')->assertJsonPath('count', 2);
+        $this->getJson('/board/api/export?period=all&project=OUT&pic='.$outsideStaff->id.'&preview=1')->assertJsonPath('count', 1);
+        $this->get('/board/api/export?period=all&project=OUT&pic='.$outsideStaff->id)->assertOk()->assertDownload();
+        $this->patchJson('/board/api/tasks/'.$outside['id'].'/status', ['status' => 'done'])->assertNotFound();
+        $this->patchJson('/board/api/tasks/'.$outside['id'], ['title' => 'Changed'])->assertNotFound();
+        $this->deleteJson('/board/api/tasks/'.$outside['id'])->assertNotFound();
+        $this->postJson('/board/api/tasks', [
+            'project_id' => $project['id'], 'title' => 'Illicit assignment', 'status' => 'todo',
+            'category' => 'maintenance', 'priority' => 'high', 'assignee_id' => $outsideStaff->id,
+        ])->assertForbidden();
+        $this->getJson('/board/api/users')->assertForbidden();
+        $this->postJson('/board/api/users', [])->assertForbidden();
+        $this->patchJson('/board/api/users/'.$outsideStaff->id, [])->assertForbidden();
+        $this->deleteJson('/board/api/users/'.$outsideStaff->id)->assertForbidden();
+
+        $this->actingAs($otherTl)->get('/board')->assertDontSee('Outside scope task');
+        $this->get('/board/api/export?period=all&preview=1')->assertForbidden();
+        $this->getJson('/board/api/tasks/'.$outside['id'])->assertNotFound();
+        foreach ([$atl, $manager] as $admin) {
+            $this->actingAs($admin)->get('/board')->assertSee('Outside scope task');
+            $this->getJson('/board/api/export?period=all&preview=1')->assertJsonPath('count', 2);
+            $this->getJson('/board/api/users')->assertOk();
+        }
+        DB::table('tasks')->whereIn('id', [$outside['id'], $other['id']])->delete();
+        config(['itflow.cross_team_reader_id' => null]);
+    }
+
     public function test_atl_and_manager_it_share_access_but_have_distinct_badges(): void
     {
+        config(['itflow.cross_team_reader_id' => null, 'itflow.export_reader_id' => null]);
         $atl = $this->user('atl', '0000000201');
         $manager = $this->user('manager_it', '0000000202');
         $tl = $this->user('tl', '0000000203');
@@ -28,13 +115,20 @@ class ItFlowBoardTest extends TestCase
         foreach ([$atl, $manager] as $admin) {
             $this->actingAs($admin)->get('/board')->assertOk()
                 ->assertSee('navDashboardBtn')->assertSee('Manajemen User')
+                ->assertSee("if (!itflowData.canExport) {", false)
                 ->assertSee($admin->role === 'atl' ? 'Area Team Leader (ATL)' : 'Manager IT');
             $this->get('/dashboard')->assertOk()->assertSee('dashboardPeriods');
             $this->getJson('/dashboard/api')->assertOk();
             $this->getJson('/board/api/users')->assertOk();
             $this->get('/board/api/export')->assertOk();
+            $this->getJson('/board/api/export?period=all&preview=1')->assertOk();
             $this->getJson('/board/api/meta')->assertOk()->assertJsonFragment(['role' => 'manager_it']);
         }
+
+        $this->actingAs($manager)->postJson('/board/api/users', [
+            'name' => 'Manager Created Staff', 'nip' => '0000000206', 'role' => 'it_staff',
+            'password' => 'password123', 'assignment_mode' => 'atl', 'tl_ids' => [],
+        ])->assertCreated();
 
         $created = $this->actingAs($atl)->postJson('/board/api/users', [
             'name' => 'New Manager IT', 'nip' => '0000000205', 'role' => 'manager_it',

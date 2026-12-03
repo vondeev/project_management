@@ -18,7 +18,7 @@ class ItFlowBoardApiController extends Controller
     }
     private function allowedTask(Request $request, int $id): Task
     {
-        return Task::query()->visibleTo($request->user())->whereKey($id)->firstOrFail();
+        return Task::query()->manageableBy($request->user())->whereKey($id)->firstOrFail();
     }
 
     private function taskPayload(Task $task): array
@@ -47,7 +47,7 @@ class ItFlowBoardApiController extends Controller
         $user = $request->user();
         $projects = DB::table('projects')->orderBy('id')->get(['id','prefix','name']);
         $subProjects = DB::table('sub_projects')->orderBy('id')->get(['id','project_id','name']);
-        $assignees = Task::allowedAssignees($user)->orderBy('name')->get(['id','name','nip','role']);
+        $assignees = Task::readableAssignees($user)->orderBy('name')->get(['id','name','nip','role']);
         return response()->json(compact('projects','subProjects','assignees'));
     }
 
@@ -210,7 +210,7 @@ class ItFlowBoardApiController extends Controller
         return response()->json($this->taskPayload($task), 201);
     }
 
-    public function showTask(Request $request, int $task): JsonResponse { return response()->json($this->taskPayload($this->allowedTask($request, $task))); }
+    public function showTask(Request $request, int $task): JsonResponse { return response()->json($this->taskPayload(Task::query()->visibleTo($request->user())->whereKey($task)->firstOrFail())); }
 
     public function updateTask(Request $request, int $task): JsonResponse
     {

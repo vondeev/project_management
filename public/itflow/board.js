@@ -37,8 +37,8 @@ document.addEventListener('DOMContentLoaded', () => {
     dialog.querySelector('[data-modal-confirm]').addEventListener('click', async event => {
         const confirm = event.currentTarget;
         if (confirm.disabled || !modalAction) return;
-        const action = modalAction; confirm.disabled = true; confirm.classList.add('is-busy'); confirm.textContent = 'Memproses...'; modalAction = null;
-        try { await action(); closeBoardModal(); } catch (error) { modalAction = action; confirm.disabled = false; confirm.classList.remove('is-busy'); showToast(error.message, 'error'); }
+        const action = modalAction, label = confirm.textContent; confirm.disabled = true; confirm.classList.add('is-busy'); confirm.textContent = 'Memproses...'; modalAction = null;
+        try { await action(); closeBoardModal(); } catch (error) { modalAction = action; confirm.disabled = false; confirm.classList.remove('is-busy'); confirm.textContent = label; showToast(error.message, 'error'); }
     });
     const userDialog = document.getElementById('userManagementModal');
     if (['atl', 'manager_it'].includes(currentRole) && userDialog) {
@@ -62,7 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
 let managedUsers = [], managedTls = [];
 async function openUserManagement() {
     const dialog = document.getElementById('userManagementModal');
-    if (!dialog || currentRole !== 'atl') return;
+    if (!dialog || !['atl', 'manager_it'].includes(currentRole)) return;
     const list = document.getElementById('userManagementList');
     const error = document.getElementById('userManagementError');
     if (! dialog.open) {
@@ -205,14 +205,12 @@ renderSidebarProjectTree = function () {
 const originalSelectSidebarScope = selectSidebarScope;
 selectSidebarScope = function (boardPrefix, subProjectId) {
     if (document.body.classList.contains('dashboard-mode')) setWorkspaceView(false);
-    if (document.body.classList.contains('chat-mode')) hideChatWorkspace(false);
     originalSelectSidebarScope(boardPrefix, subProjectId);
 };
 
 function setWorkspaceView(dashboard, updateUrl = true) {
     const panel = document.getElementById('atlDashboard');
     if (!panel) return;
-    hideChatWorkspace(false);
     document.body.classList.toggle('dashboard-mode', dashboard);
     panel.hidden = !dashboard;
     document.getElementById('itflowBoardToolbar').hidden = dashboard;
@@ -340,11 +338,30 @@ openDetailModal = async function (id) {
     } catch (error) { showToast(error.message, 'error'); }
 };
 
+const originalPopulateDetailAssignees = populateDetailAssigneeOptions;
+populateDetailAssigneeOptions = function () {
+    originalPopulateDetailAssignees();
+    if (!itflowData.canReadAllTasks || ['atl', 'manager_it'].includes(currentRole)) return;
+    const selected = document.getElementById('detailAssigneeSelect');
+    if (!selected || !draftTask) return;
+    const outsideScope = !itflowData.assignableIds.includes(draftTask.assigneeId);
+    if (outsideScope) {
+        selected.add(new Option(teamMembers.find(member => member.id === draftTask.assigneeId)?.name || 'PIC saat ini', draftTask.assigneeId));
+        selected.value = draftTask.assigneeId;
+    }
+    selected.disabled = outsideScope;
+    const saveButton = document.querySelector('#detailModal button[onclick="saveDetailChanges()"]');
+    if (saveButton) saveButton.disabled = outsideScope;
+    const deleteButton = document.querySelector('#detailModal button[onclick="deleteCurrentTask()"]');
+    if (deleteButton) deleteButton.disabled = outsideScope;
+};
+
 updateExportPreviewCount = async function () {
     const badge = document.getElementById('exportMatchedCountBadge');
     const scope = document.getElementById('exportBoardScope').value;
     const query = new URLSearchParams({period: selectedExportPeriod, preview: '1'});
     if (scope !== 'ALL') query.set('project', scope);
+    if (selectedAssigneeFilter) query.set('pic', selectedAssigneeFilter);
     try {
         const result = await boardRequest(`/export?${query}`);
         badge.textContent = `${result.count} Task`;
@@ -353,6 +370,8 @@ updateExportPreviewCount = async function () {
 
 saveDetailChanges = async function () {
     if (!activeTaskId || !draftTask) return;
+    if (itflowData.canReadAllTasks && !['atl', 'manager_it'].includes(currentRole)
+        && !itflowData.assignableIds.includes(draftTask.assigneeId)) return;
     if (!draftTask.title.trim()) { showToast('Judul task tidak boleh kosong.', 'error'); return; }
     const saveButton = document.querySelector('#detailModal button[onclick="saveDetailChanges()"]');
     if (saveButton?.disabled) return;
@@ -373,6 +392,8 @@ saveDetailChanges = async function () {
 
 deleteCurrentTask = async function () {
     if (!activeTaskId) return;
+    if (itflowData.canReadAllTasks && !['atl', 'manager_it'].includes(currentRole)
+        && !itflowData.assignableIds.includes(draftTask.assigneeId)) return;
     confirmBoardDelete({type: 'task', name: `${draftTask.code} — ${draftTask.title}`, impact: 'Task, checklist, dan catatan terkait akan dihapus permanen.', onConfirm: async () => {
         await boardRequest(`/tasks/${activeTaskId}`, 'DELETE');
         const code = draftTask.code;
@@ -391,14 +412,17 @@ initSortable = function () {
                 const task = tasks.find(t => t.id === event.item.dataset.id);
                 const status = event.to.dataset.status;
                 if (!task || task.status === status) return;
+                if (itflowData.canReadAllTasks && !['atl', 'manager_it'].includes(currentRole)
+                    && !itflowData.assignableIds.includes(task.assigneeId)) { renderBoard(); return; }
                 try {
-                    await boardRequest(`/tasks/${task.id}/status`, 'PATCH', {status});
+                    const updated = await boardRequest(`/tasks/${task.id}/status`, 'PATCH', {status});
                     if (status === 'done') {
                         const unfinished = task.subtasks.filter(s => !s.done).length;
                         if (unfinished) showToast(`Perhatian: Masih ada ${unfinished} sub-task yang belum selesai pada ${task.code}.`, 'warning');
                     }
-                    task.status = status; renderBoard(); renderSidebarProjectTree();
-                } catch (error) { renderBoard(); showToast(error.message, 'error'); }
+                    task.status = updated.status;
+                    renderBoard(); renderSidebarProjectTree(); initSortable();
+                } catch (error) { renderBoard(); initSortable(); showToast(error.message, 'error'); }
             }});
         sortableInstances.push(instance);
     });
@@ -408,6 +432,7 @@ confirmExportExcel = function () {
     const scope = document.getElementById('exportBoardScope').value;
     const query = new URLSearchParams({period: selectedExportPeriod});
     if (scope !== 'ALL') query.set('project', scope);
+    if (selectedAssigneeFilter) query.set('pic', selectedAssigneeFilter);
     closeExportModal();
     window.location.href = `/board/api/export?${query}`;
 };
@@ -430,8 +455,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     applyAuthenticatedUserUI(user);
     renderSidebarProjectTree(); renderAvatarFilters(); renderPriorityFilterPills(); renderBoard(); initSortable();
-    const chatLink = document.getElementById('navChatBtn');
-    chatLink.addEventListener('click', event => { event.preventDefault(); showChatWorkspace(); });
     if (window.lucide) lucide.createIcons();
     const dashboardLink = document.getElementById('navDashboardBtn');
     dashboardLink?.addEventListener('click', event => { event.preventDefault(); setWorkspaceView(true); });
@@ -439,15 +462,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.body.classList.contains('dashboard-mode')) setWorkspaceView(false);
     });
     if (dashboardLink) {
-        if (location.pathname !== '/chat') setWorkspaceView(location.pathname === '/dashboard', false);
+        setWorkspaceView(location.pathname === '/dashboard', false);
     }
-    if (location.pathname === '/chat') showChatWorkspace(false);
     window.addEventListener('popstate', () => {
-        if (location.pathname === '/chat') showChatWorkspace(false);
-        else if (dashboardLink) setWorkspaceView(location.pathname === '/dashboard', false);
-        else hideChatWorkspace(false);
+        if (dashboardLink) setWorkspaceView(location.pathname === '/dashboard', false);
     });
-    document.getElementById('navAllBoardsBtn')?.addEventListener('click', () => hideChatWorkspace());
     const detailId = new URLSearchParams(location.search).get('task');
     if (detailId && /^\d+$/.test(detailId)) openDetailModal(detailId);
 });
