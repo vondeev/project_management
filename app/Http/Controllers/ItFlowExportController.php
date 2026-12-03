@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Task;
+use App\Support\BoardDateRange;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -23,7 +24,7 @@ class ItFlowExportController extends Controller
     {
         abort_unless($request->user()->canManageItflow(), 403);
         $data = $request->validate([
-            'period' => ['nullable', Rule::in(['1d', '7d', '30d', 'all'])],
+            'period' => ['nullable', Rule::in(['1d', '7d', '30d', 'all', 'custom'])],
             'project' => ['nullable', Rule::exists('projects', 'prefix')],
             'preview' => ['nullable', 'boolean'],
         ]);
@@ -34,7 +35,8 @@ class ItFlowExportController extends Controller
         $users = DB::table('users')->orderBy('id')->get()->keyBy('id');
         $tasks = Task::query()->visibleTo($request->user())
             ->when($project, fn ($query) => $query->whereIn('tasks.project_id', $projects->where('prefix', $project)->pluck('id')))
-            ->when($period !== 'all', fn ($query) => $query->where('tasks.created_at', '>=', now()->subDays((int) $period)))
+            ->when($period === 'custom', fn ($query) => BoardDateRange::apply($query, $request))
+            ->when(! in_array($period, ['all', 'custom']), fn ($query) => $query->where('tasks.created_at', '>=', now()->subDays((int) $period)))
             ->orderBy('tasks.created_at')->get();
 
         if ($request->boolean('preview')) return response()->json(['count' => $tasks->count()]);
@@ -45,7 +47,8 @@ class ItFlowExportController extends Controller
         $progress = $tasks->where('status', 'in_progress')->count();
         $todo = $tasks->where('status', 'todo')->count();
         $critical = $tasks->where('priority', 'critical')->where('status', '!=', 'done')->count();
-        $periodText = ['1d' => '1 Hari Terakhir', '7d' => '7 Hari Terakhir', '30d' => '30 Hari Terakhir', 'all' => 'Semua Periode'][$period];
+        $periodText = $period === 'custom' ? $request->input('start_date').' s/d '.$request->input('end_date')
+            : ['1d' => '1 Hari Terakhir', '7d' => '7 Hari Terakhir', '30d' => '30 Hari Terakhir', 'all' => 'Semua Periode'][$period];
         $scopeText = $project ? $project.' — '.$projects->firstWhere('prefix', $project)->name : 'Semua Project / Board IT';
         $subtitle = 'Periode Laporan: '.$periodText.'   |   Cakupan: '.$scopeText.'   |   Dicetak: '.now()->format('d M Y, H:i');
 
@@ -91,10 +94,32 @@ class ItFlowExportController extends Controller
         $boards[] = ['TOTAL', $targetProjects->count().' Project', $subProjects->whereIn('project_id', $targetProjects->keys())->count(),
             $tasks->count(), $todo, $progress, $done, $tasks->count() ? round($done * 100 / $tasks->count()).'%' : '0%'];
 
+        $targetSubProjects = $subProjects->whereIn('project_id', $targetProjects->keys());
+        $subProjectRows = [['REKAPITULASI PROGRES PER SUB-PROJECT'], [$subtitle], [null],
+            ['Prefix', 'Nama Project / Board', 'Nama Sub-Project', 'Total Task', 'To Do', 'In Progress', 'Done / Resolved', 'Progres Selesai']];
+        foreach ($targetSubProjects->sortBy(fn ($item) => [$projects[$item->project_id]->prefix, $item->name]) as $item) {
+            $items = $tasks->where('project_id', $item->project_id)->where('sub_project_id', $item->id);
+            $itemDone = $items->where('status', 'done')->count();
+            $subProjectRows[] = [$projects[$item->project_id]->prefix, $projects[$item->project_id]->name, $item->name,
+                $items->count(), $items->where('status', 'todo')->count(), $items->where('status', 'in_progress')->count(), $itemDone,
+                $items->count() ? round($itemDone * 100 / $items->count()).'%' : '0%'];
+        }
+        foreach ($targetProjects as $item) {
+            $items = $tasks->where('project_id', $item->id)->whereNotIn('sub_project_id', $subProjects->where('project_id', $item->id)->keys());
+            if ($items->isEmpty()) continue;
+            $itemDone = $items->where('status', 'done')->count();
+            $subProjectRows[] = [$item->prefix, $item->name, 'Tanpa Sub-Project', $items->count(),
+                $items->where('status', 'todo')->count(), $items->where('status', 'in_progress')->count(), $itemDone,
+                round($itemDone * 100 / $items->count()).'%'];
+        }
+        $subProjectRows[] = ['TOTAL', $targetProjects->count().' Project', $targetSubProjects->count().' Sub-Project',
+            $tasks->count(), $todo, $progress, $done, $tasks->count() ? round($done * 100 / $tasks->count()).'%' : '0%'];
+
         $sheets = [
             new ItFlowSheet('Rekap Detail Task', $detail, 14, 6, ['E' => 20, 'H' => 38, 'L' => 42], 10),
             new ItFlowSheet('Rekap Kinerja PIC', $pic, 10, 4, ['C' => 24, 'D' => 22], 2),
             new ItFlowSheet('Rekap Per Project', $boards, 8, 4, ['B' => 32], null),
+            new ItFlowSheet('Rekap Per Sub-Project', $subProjectRows, 8, 4, ['A' => 12, 'B' => 30, 'C' => 35, 'D' => 14, 'E' => 12, 'G' => 18, 'H' => 18], null),
         ];
         return Excel::download(new class($sheets) implements Export, WithMultipleSheets {
             public function __construct(private array $items) {}

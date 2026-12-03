@@ -2,6 +2,68 @@ const boardApi = '/board/api';
 const boardHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content};
 let boardTimezone = itflowData.application_timezone || 'Asia/Jakarta';
 
+let customDateRange = null;
+let customDateTaskIds = new Set();
+let customDateRequest = 0;
+const originalSetTimeFilter = setTimeFilter;
+setTimeFilter = function (period) {
+    customDateRequest++;
+    if (period !== 'custom') customDateRange = null;
+    document.getElementById('customDateControls').classList.toggle('hidden', period !== 'custom');
+    originalSetTimeFilter(period);
+};
+
+const originalGetFilteredTasks = getFilteredTasks;
+getFilteredTasks = function () {
+    const filtered = originalGetFilteredTasks();
+    return selectedTimeFilter === 'custom' && customDateRange
+        ? filtered.filter(task => customDateTaskIds.has(String(task.id))) : filtered;
+};
+
+async function applyCustomDateRange(event) {
+    event.preventDefault();
+    const start = document.getElementById('customStartDate');
+    const end = document.getElementById('customEndDate');
+    if (!start.value || !end.value || start.value > end.value) {
+        showToast('Isi Tanggal Awal dan Tanggal Akhir yang valid. Tanggal Awal tidak boleh melebihi Tanggal Akhir.', 'error');
+        return;
+    }
+    const request = ++customDateRequest;
+    const range = {period: 'custom', start_date: start.value, end_date: end.value};
+    try {
+        const response = await fetch(`/board?${new URLSearchParams(range)}`, {headers: boardHeaders});
+        const result = await response.json();
+        if (!response.ok) throw new Error(Object.values(result.errors || {}).flat()[0] || result.message);
+        if (request !== customDateRequest || selectedTimeFilter !== 'custom') return;
+        customDateRange = range;
+        customDateTaskIds = new Set(result.task_ids.map(String));
+        renderBoard();
+    } catch (error) {
+        if (request === customDateRequest) showToast(error.message, 'error');
+    }
+}
+
+function exportDateQuery() {
+    return new URLSearchParams(selectedTimeFilter === 'custom' && customDateRange
+        ? customDateRange : {period: selectedExportPeriod});
+}
+
+const originalSelectExportPeriod = selectExportPeriod;
+selectExportPeriod = function (period) {
+    const custom = selectedTimeFilter === 'custom' && customDateRange;
+    originalSelectExportPeriod(custom ? 'custom' : period);
+    document.querySelectorAll('.exp-period-btn').forEach(button => { button.disabled = Boolean(custom); });
+    let label = document.getElementById('exportCustomDateLabel');
+    if (!label) {
+        label = document.createElement('p');
+        label.id = 'exportCustomDateLabel';
+        label.className = 'text-xs font-semibold text-slate-600 dark:text-slate-300';
+        document.querySelector('.exp-period-btn').parentElement.after(label);
+    }
+    label.hidden = !custom;
+    label.textContent = custom ? `Custom: ${custom.start_date} s/d ${custom.end_date}` : '';
+};
+
 function formatTaskTimestamp(value) {
     if (!value) return 'Tidak diketahui';
     // Database timestamps without an offset represent UTC, never browser-local time.
@@ -479,7 +541,8 @@ openDetailModal = async function (id) {
 updateExportPreviewCount = async function () {
     const badge = document.getElementById('exportMatchedCountBadge');
     const scope = document.getElementById('exportBoardScope').value;
-    const query = new URLSearchParams({period: selectedExportPeriod, preview: '1'});
+    const query = exportDateQuery();
+    query.set('preview', '1');
     if (scope !== 'ALL') query.set('project', scope);
     try {
         const result = await boardRequest(`/export?${query}`);
@@ -555,13 +618,38 @@ initSortable = function () {
 
 confirmExportExcel = function () {
     const scope = document.getElementById('exportBoardScope').value;
-    const query = new URLSearchParams({period: selectedExportPeriod});
+    const query = exportDateQuery();
     if (scope !== 'ALL') query.set('project', scope);
     closeExportModal();
     window.location.href = `/board/api/export?${query}`;
 };
 
 document.addEventListener('DOMContentLoaded', () => {
+    const lastPeriod = document.querySelector('.time-filter-btn[data-time="30d"]');
+    const customButton = lastPeriod.cloneNode(true);
+    customButton.dataset.time = 'custom';
+    customButton.setAttribute('onclick', "setTimeFilter('custom')");
+    customButton.textContent = 'Custom';
+    lastPeriod.after(customButton);
+    const dateControls = document.createElement('form');
+    dateControls.id = 'customDateControls';
+    dateControls.className = 'hidden flex flex-wrap items-center gap-1.5';
+    dateControls.addEventListener('submit', applyCustomDateRange);
+    lastPeriod.parentElement.after(dateControls);
+    addTaskField(dateControls, 'customStartDate', 'Tanggal Awal', 'date').required = true;
+    addTaskField(dateControls, 'customEndDate', 'Tanggal Akhir', 'date').required = true;
+    const applyButton = document.createElement('button');
+    applyButton.type = 'submit';
+    applyButton.className = 'px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-brand-500 bg-brand-600 text-white cursor-pointer';
+    applyButton.textContent = 'Terapkan';
+    dateControls.append(applyButton);
+    const initialDates = new URLSearchParams(window.location.search);
+    if (initialDates.get('period') === 'custom') {
+        document.getElementById('customStartDate').value = initialDates.get('start_date') || '';
+        document.getElementById('customEndDate').value = initialDates.get('end_date') || '';
+        setTimeFilter('custom');
+        applyCustomDateRange({preventDefault() {}});
+    }
     const user = teamMembers.find(member => member.id === currentUserId);
     document.getElementById('mainAppContainer').classList.remove('hidden');
     if (localStorage.getItem('itflow-board-theme') === 'dark') document.documentElement.classList.add('dark');
