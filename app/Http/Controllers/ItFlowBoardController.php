@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Task;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
@@ -63,8 +64,8 @@ class ItFlowBoardController extends Controller
 
         if ($search !== '') {
             $query->where(fn ($query) => $query
-                ->whereLike('tasks.code', '%' . $search . '%')
-                ->orWhereLike('tasks.title', '%' . $search . '%'));
+                ->whereLike('tasks.code', '%'.$search.'%')
+                ->orWhereLike('tasks.title', '%'.$search.'%'));
         }
 
         $tasks = $query->orderBy('tasks.created_at', $sort)->orderBy('tasks.id', $sort)->get();
@@ -90,6 +91,7 @@ class ItFlowBoardController extends Controller
         ])->values();
 
         $prototypeData = [
+            'application_timezone' => config('app.timezone'),
             'userId' => (string) $user->id,
             'role' => $user->role,
             'teamMembers' => $members,
@@ -118,7 +120,7 @@ class ItFlowBoardController extends Controller
                 ])->values(),
                 'comments' => ($commentsByTask->get($task->id) ?? collect())->map(fn ($comment) => [
                     'id' => (string) $comment->id, 'userId' => (string) $comment->user_id,
-                    'text' => $comment->body, 'time' => \Carbon\Carbon::parse($comment->created_at)->format('d M Y, H:i'),
+                    'text' => $comment->body, 'time' => Carbon::parse($comment->created_at)->format('d M Y, H:i'),
                 ])->values(),
             ])->values(),
         ];

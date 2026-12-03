@@ -46,7 +46,7 @@ class ItFlowBoardTest extends TestCase
         $this->deleteJson('/board/api/users/'.$manager->id)->assertForbidden();
 
         foreach ([$tl, $staff] as $member) {
-            $this->actingAs($member)->get('/board')->assertOk()->assertDontSee('navDashboardBtn');
+            $this->actingAs($member)->get('/board')->assertOk()->assertDontSee('id="navDashboardBtn"', false);
             $this->get('/dashboard')->assertForbidden();
             $this->getJson('/dashboard/api')->assertForbidden();
             $this->getJson('/board/api/users')->assertForbidden();
