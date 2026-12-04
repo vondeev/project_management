@@ -348,6 +348,64 @@ class ItFlowBoardTest extends TestCase
         DB::table('tasks')->where('project_id', $project['id'])->delete();
     }
 
+    public function test_excel_exports_task_lifecycle_details_and_delivery_counts(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-03 12:00:00', 'Asia/Jakarta'));
+        $atl = $this->user('atl', '0000000905');
+        $project = $this->actingAs($atl)->postJson('/board/api/projects', ['name' => 'Delivery Board', 'prefix' => 'DLV',
+            'sub_projects' => ['Delivery Sub']])->assertCreated()->json();
+        $subId = DB::table('sub_projects')->where('project_id', $project['id'])->value('id');
+        $cases = [
+            ['done', '2026-12-02', '2026-12-02 16:59:59', 'Selesai On Time'],
+            ['done', '2026-12-02', '2026-12-02 17:00:00', 'Selesai Terlambat'],
+            ['in_progress', '2026-12-02', null, 'Overdue Aktif'],
+            ['todo', '2026-12-03', null, 'Belum Jatuh Tempo / Tanpa Deadline'],
+            ['done', '2026-12-02', null, 'Tidak Dapat Ditentukan'],
+            ['todo', null, null, 'Belum Jatuh Tempo / Tanpa Deadline'],
+        ];
+        foreach ($cases as $index => [$status, $dueDate, $completedAt, $label]) {
+            $task = $this->postJson('/board/api/tasks', ['project_id' => $project['id'], 'sub_project_id' => $subId,
+                'title' => 'Delivery '.$index, 'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high',
+                'assignee_id' => $atl->id])->assertCreated()->json();
+            DB::table('tasks')->where('id', $task['id'])->update(['status' => $status, 'due_date' => $dueDate,
+                'completed_at' => $completedAt, 'started_at' => '2026-12-01 01:02:03', 'start_date' => '2026-12-01',
+                'original_due_date' => '2026-12-01', 'description' => 'Full description', 'completion_notes' => 'Verified result',
+                'blocked_reason' => 'Waiting approval', 'jira_issue_id' => 'JIRA-'.$index]);
+        }
+        DB::table('task_comments')->insert(['task_id' => $task['id'], 'user_id' => $atl->id, 'body' => 'Export comment',
+            'created_at' => now(), 'updated_at' => now()]);
+        DB::table('task_histories')->insert(['task_id' => $task['id'], 'changed_by' => $atl->id, 'changed_field' => 'due_date',
+            'old_value' => '2026-12-01', 'new_value' => '2026-12-02', 'reason' => 'Approved extension', 'changed_at' => '2026-12-02 01:00:00']);
+
+        $response = $this->get('/board/api/export?project=DLV&period=all')->assertOk();
+        $workbook = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname());
+        $detail = $workbook->getSheetByName('Rekap Detail Task');
+        $this->assertSame('Mulai Aktual (started_at)', $detail->getCell('T6')->getValue());
+        $this->assertSame('Selesai Aktual (completed_at)', $detail->getCell('U6')->getValue());
+        foreach ($cases as $index => [$status, $dueDate, $completedAt, $label]) {
+            $row = $index + 7;
+            $this->assertSame('2026-12-01 08:02:03', $detail->getCell('T'.$row)->getValue());
+            $this->assertSame($label, $detail->getCell('Z'.$row)->getValue());
+        }
+        $this->assertSame('2026-12-02 23:59:59', $detail->getCell('U7')->getValue());
+        $this->assertSame('2026-12-03 00:00:00', $detail->getCell('U8')->getValue());
+        $this->assertSame('-', $detail->getCell('U11')->getValue());
+        $this->assertSame('Full description', $detail->getCell('O7')->getValue());
+        $this->assertSame($atl->nip, $detail->getCell('Q7')->getValue());
+        $this->assertSame('Verified result', $detail->getCell('V7')->getValue());
+        $this->assertSame('Waiting approval', $detail->getCell('W7')->getValue());
+        $this->assertStringContainsString('Export comment', $detail->getCell('AA12')->getValue());
+        $this->assertStringContainsString('due_date | 2026-12-01 -> 2026-12-02 | Approved extension', $detail->getCell('AB12')->getValue());
+        foreach (['Rekap Kinerja PIC' => 'K', 'Rekap Per Project' => 'I', 'Rekap Per Sub-Project' => 'I'] as $name => $column) {
+            $sheet = $workbook->getSheetByName($name);
+            $end = $column === 'K' ? 'O' : 'M';
+            $this->assertSame([[1, 1, 1, 2, 1]], $sheet->rangeToArray($column.'5:'.$end.'5', null, false, false));
+            $last = $sheet->getHighestRow();
+            $this->assertSame([[1, 1, 1, 2, 1]], $sheet->rangeToArray($column.$last.':'.$end.$last, null, false, false));
+        }
+        $this->travelBack();
+    }
+
     public function test_general_task_survives_board_reload_edit_and_excel(): void
     {
         $atl = $this->user('atl', '0000000005');
