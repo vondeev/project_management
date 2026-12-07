@@ -258,20 +258,26 @@ class ItFlowBoardTest extends TestCase
         $task = $this->postJson('/board/api/tasks', ['project_id' => $project['id'], 'sub_project_id' => null,
             'title' => 'PIC task', 'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high',
             'assignee_id' => $firstPic->id])->assertCreated()->json();
+        DB::table('tasks')->where('id', $task['id'])->update(['created_at' => '2026-11-24 01:00:00']);
 
-        $before = $this->getJson('/dashboard/api?period=7d')->assertOk()->json('workload');
-        $this->assertSame(['pic_id' => $firstPic->id, 'pic' => 'PIC Pertama', 'todo' => 1, 'in_progress' => 0], $before[0]);
-        $list = $this->getJson('/dashboard/api?period=7d&workload=1&pic='.$firstPic->id)->assertOk()->json();
+        $before = $this->getJson('/dashboard/api?period=all')->assertOk()->json('workload');
+        $this->assertSame(['pic_id' => $firstPic->id, 'pic' => 'PIC Pertama', 'todo' => 1, 'in_progress' => 0, 'done' => 0], $before[0]);
+        $list = $this->getJson('/dashboard/api?period=all&workload=1&pic='.$firstPic->id)->assertOk()->json();
         $this->assertSame($before[0]['todo'] + $before[0]['in_progress'], $list['count']);
         $this->assertSame('PIC Pertama', $list['tasks'][0]['pic']);
 
         $this->patchJson('/board/api/tasks/'.$task['id'], ['title' => 'PIC task', 'status' => 'in_progress',
             'sub_project_id' => null, 'category' => 'maintenance', 'priority' => 'high',
             'assignee_id' => $secondPic->id])->assertOk();
-        $after = $this->getJson('/dashboard/api?period=7d')->assertOk()->json('workload');
-        $this->assertSame(['pic_id' => $secondPic->id, 'pic' => 'PIC Kedua', 'todo' => 0, 'in_progress' => 1], $after[0]);
-        $this->getJson('/dashboard/api?period=7d&workload=1&pic='.$firstPic->id)->assertJsonPath('count', 0);
-        $this->getJson('/dashboard/api?period=7d&workload=1&pic='.$secondPic->id)->assertJsonPath('count', 1)->assertJsonPath('tasks.0.id', $task['id']);
+        $after = $this->getJson('/dashboard/api?period=all')->assertOk()->json('workload');
+        $this->assertSame(['pic_id' => $secondPic->id, 'pic' => 'PIC Kedua', 'todo' => 0, 'in_progress' => 1, 'done' => 0], $after[0]);
+        $this->getJson('/dashboard/api?period=all&workload=1&pic='.$firstPic->id)->assertJsonPath('count', 0);
+        $this->getJson('/dashboard/api?period=all&workload=1&pic='.$secondPic->id)->assertJsonPath('count', 1)->assertJsonPath('tasks.0.id', $task['id']);
+        $this->patchJson('/board/api/tasks/'.$task['id'].'/status', ['status' => 'done'])->assertOk();
+        $resolved = $this->getJson('/dashboard/api?period=all')->assertOk()->json('workload');
+        $this->assertSame(['pic_id' => $secondPic->id, 'pic' => 'PIC Kedua', 'todo' => 0, 'in_progress' => 0, 'done' => 1], $resolved[0]);
+        $this->getJson('/dashboard/api?period=all&workload=1&pic='.$secondPic->id)
+            ->assertJsonPath('count', 1)->assertJsonPath('tasks.0.status', 'done');
         DB::table('tasks')->where('id', $task['id'])->delete();
         $this->travelBack();
     }

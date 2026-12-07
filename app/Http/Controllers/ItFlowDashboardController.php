@@ -59,6 +59,7 @@ class ItFlowDashboardController extends Controller
                 ->orderByDesc('tasks.id')->get([...$taskColumns, 'projects.name as project_name'])
                 ->map(fn (Task $task) => [
                     'id' => $task->id, 'code' => $task->code, 'title' => $task->title,
+                    'status' => $task->status,
                     'pic' => $task->assignee?->name ?? '-', 'project' => $task->project_name,
                     'due_date' => $task->due_date?->toDateString(),
                     'overdue' => $task->status !== 'done' && $task->due_date && $task->due_date->toDateString() <= $dueUntil && (! $dueFrom || $task->due_date->toDateString() >= $dueFrom),
@@ -67,7 +68,7 @@ class ItFlowDashboardController extends Controller
         };
 
         if (isset($input['workload'])) {
-            $query = (clone $queries['new'])->where('tasks.assignee_id', $input['pic'])->whereIn('tasks.status', ['todo', 'in_progress']);
+            $query = (clone $queries['new'])->where('tasks.assignee_id', $input['pic'])->whereIn('tasks.status', ['todo', 'in_progress', 'done']);
             return response()->json(['period' => $period, 'count' => (clone $query)->count(), 'tasks' => $items($query)]);
         }
 
@@ -98,7 +99,7 @@ class ItFlowDashboardController extends Controller
                 if (isset($buckets[$key])) $buckets[$key][$series]++;
             }
         }
-        $workload = (clone $queries['new'])->whereIn('tasks.status', ['todo', 'in_progress'])
+        $workload = (clone $queries['new'])->whereIn('tasks.status', ['todo', 'in_progress', 'done'])
             ->join('users', 'users.id', '=', 'tasks.assignee_id')
             ->selectRaw('tasks.assignee_id as pic_id, users.name as pic, tasks.status, count(*) as total')
             ->groupBy('tasks.assignee_id', 'users.name', 'tasks.status')->get()
@@ -107,13 +108,15 @@ class ItFlowDashboardController extends Controller
                     'pic_id' => (int) $picId, 'pic' => $group->first()->pic,
                     'todo' => (int) $group->firstWhere('status', 'todo')?->total,
                     'in_progress' => (int) $group->firstWhere('status', 'in_progress')?->total,
+                    'done' => (int) $group->firstWhere('status', 'done')?->total,
                 ];
-            })->sortByDesc(fn ($row) => $row['todo'] + $row['in_progress'])->values();
+            })->sortByDesc(fn ($row) => $row['todo'] + $row['in_progress'] + $row['done'])->values();
 
         return response()->json([
             'period' => $period,
             'range' => ($start?->format('d M Y') ?? 'Awal data').' - '.$now->format('d M Y, H:i').' WIB',
             'counts' => $counts,
+            'historical_done_without_date' => Task::query()->where('tasks.status', 'done')->whereNull('tasks.completed_at')->count(),
             'series' => array_values($buckets),
             'workload' => $workload,
             'follow_up' => $items($followUp),

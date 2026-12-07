@@ -1,7 +1,7 @@
 const api = '/dashboard/api';
 const periods = {today:'Hari Ini', '7d':'7 Hari', mtd:'MTD', ytd:'YTD', all:'Semua'};
 const labels = {new:'Task Baru', done:'Task Selesai', overdue:'Overdue', critical:'Critical Terbuka'};
-let activePeriod = '7d';
+let activePeriod = 'all';
 let requestVersion = 0;
 
 function escapeHtml(value) {
@@ -18,25 +18,42 @@ function enableTaskLinks(container) {
         row.addEventListener('keydown', event => { if (event.key === 'Enter') open(); });
     });
 }
-function renderLine(series) {
-    const element = document.getElementById('dashboardLine');
-    if (!series.length || series.every(point => !point.new && !point.done)) { element.textContent = 'Belum ada task baru atau selesai pada periode ini.'; return; }
-    const width = Math.max(440, series.length * 38 + 52), height = 230;
-    const max = Math.max(1, ...series.flatMap(point => [point.new, point.done]));
-    const x = index => 36 + index * (width - 56) / Math.max(1, series.length - 1);
-    const y = count => 180 - count / max * 145;
-    const colors = {new:'var(--dashboard-new)', done:'var(--dashboard-done)'};
-    const chart = ['new', 'done'].map(key => `<polyline stroke="${colors[key]}" points="${series.map((point, index) => `${x(index)},${y(point[key])}`).join(' ')}"/>${series.map((point, index) => `<circle cx="${x(index)}" cy="${y(point[key])}" r="4" fill="${colors[key]}"><title>${escapeHtml(point.date)} · ${labels[key]}: ${point[key]}</title></circle>`).join('')}`).join('');
-    const step = Math.max(1, Math.ceil(series.length / 8));
-    const ticks = Array.from({length: Math.min(max, 4) + 1}, (_, index) => Math.round(index * max / Math.min(max, 4))).filter((value, index, all) => all.indexOf(value) === index);
-    element.innerHTML = `<svg viewBox="0 0 ${width} ${height}" aria-hidden="true">${ticks.map(value => `<line x1="33" x2="${width - 12}" y1="${y(value)}" y2="${y(value)}"/><text x="27" y="${y(value) + 3}" text-anchor="end">${value}</text>`).join('')}${chart}${series.map((point, index) => index % step ? '' : `<text x="${x(index)}" y="207" text-anchor="middle">${escapeHtml(point.label)}</text>`).join('')}</svg>`;
+function buildHeatmap(series) {
+    const days = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+    const pad = n => String(n).padStart(2, '0');
+    const weeks = new Map();
+    series.forEach(point => {
+        const date = new Date(point.date);
+        if (isNaN(date)) return;
+        const dow = (date.getDay() + 6) % 7;
+        const start = new Date(date); start.setDate(date.getDate() - dow);
+        const key = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+        if (!weeks.has(key)) weeks.set(key, Array(7).fill(0));
+        weeks.get(key)[dow] += Number(point.done) || 0;
+    });
+    const keys = [...weeks.keys()].sort().slice(-12);
+    if (!keys.length) return [];
+    return days.map((name, i) => ({name, data: keys.map(key => ({x: `${key.slice(8)}/${key.slice(5, 7)}`, y: weeks.get(key)[i]}))})).reverse();
 }
-function renderWorkload(rows) {
-    const element = document.getElementById('dashboardWorkload');
-    if (!rows.length) { element.textContent = 'Tidak ada task To Do atau In Progress yang dibuat pada periode ini.'; return; }
-    const max = Math.max(...rows.map(row => row.todo + row.in_progress), 1);
-    element.innerHTML = rows.map(row => `<button type="button" class="workload-row" data-pic-id="${row.pic_id}" aria-label="Daftar task ${escapeHtml(row.pic)}: ${row.todo} To Do, ${row.in_progress} In Progress"><span class="workload-label"><span>${escapeHtml(row.pic)}</span><strong>${row.todo + row.in_progress}</strong></span><span class="workload-track"><span class="workload-todo" style="width:${row.todo / max * 100}%" title="To Do: ${row.todo}"></span><span class="workload-progress" style="width:${row.in_progress / max * 100}%" title="In Progress: ${row.in_progress}"></span></span></button>`).join('');
-    element.querySelectorAll('[data-pic-id]').forEach(button => button.addEventListener('click', () => openTaskList({picId: button.dataset.picId, title: button.querySelector('.workload-label span').textContent})));
+function buildChartData(data) {
+    const series = data.series || [];
+    const workload = (data.workload || []).map(row => ({pic_id: row.pic_id, name: row.pic, todo: row.todo, progress: row.in_progress, resolved: row.done}));
+    const sum = key => workload.reduce((total, row) => total + row[key], 0);
+    const followUp = data.follow_up || [];
+    const projects = {};
+    followUp.forEach(task => { projects[task.project || '-'] = (projects[task.project || '-'] || 0) + 1; });
+    return {
+        flow: {labels: series.map(point => point.label), created: series.map(point => point.new), done: series.map(point => point.done)},
+        workload,
+        status: {'To Do': sum('todo'), 'In Progress': sum('progress'), 'Resolved': sum('resolved')},
+        priority: {
+            'Overdue': followUp.filter(task => task.overdue && !task.critical).length,
+            'Critical': followUp.filter(task => task.critical && !task.overdue).length,
+            'Overdue + Critical': followUp.filter(task => task.overdue && task.critical).length
+        },
+        projects: Object.entries(projects).map(([name, count]) => ({name, count})),
+        heatmap: buildHeatmap(series)
+    };
 }
 async function loadDashboard() {
     const version = ++requestVersion;
@@ -48,8 +65,11 @@ async function loadDashboard() {
         const data = await response.json();
         if (version !== requestVersion) return;
         document.getElementById('dashboardRange').textContent = data.range;
+        const historyNote = document.getElementById('dashboardHistoryNote');
+        historyNote.hidden = !data.historical_done_without_date;
+        historyNote.textContent = data.historical_done_without_date ? `${data.historical_done_without_date} task Done historis belum memiliki tanggal selesai. Task tersebut tidak masuk hitungan Task Selesai atau grafik Arus Task; tidak ada tanggal selesai yang ditebak.` : '';
         document.querySelectorAll('#dashboardCards button').forEach(card => card.querySelector('strong').textContent = data.counts[card.dataset.list]);
-        renderLine(data.series); renderWorkload(data.workload);
+        if (window.renderDashboardCharts) window.renderDashboardCharts(buildChartData(data));
         const followUp = document.getElementById('dashboardFollowup'); followUp.innerHTML = taskRows(data.follow_up, true); enableTaskLinks(followUp);
     } catch (cause) { if (version === requestVersion) { error.textContent = cause.message; error.hidden = false; } }
 }
@@ -58,6 +78,8 @@ document.querySelectorAll('#dashboardPeriods button').forEach(button => button.a
     document.querySelectorAll('#dashboardPeriods button').forEach(item => item.classList.toggle('active', item === button));
     loadDashboard();
 }));
+
+
 async function openTaskList({key, picId, title}) {
     const period = activePeriod;
     const dialog = document.getElementById('dashboardListDialog');
