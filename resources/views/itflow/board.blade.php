@@ -1,4 +1,5 @@
 @php
+    $reportsMode = request()->is('management-reports*');
     $reference = file_get_contents(base_path('docs/references/itflow-prototype.html'));
     $workspace = substr($reference, strpos($reference, '<!-- ==================== MAIN APP WORKSPACE'), strpos($reference, '<!-- ==================== JAVASCRIPT LOGIC') - strpos($reference, '<!-- ==================== MAIN APP WORKSPACE'));
     $prototypeScript = substr($reference, strpos($reference, '// Role-based PIC visibility helper:'), strpos($reference, '    </script>', strpos($reference, '// Role-based PIC visibility helper:')) - strpos($reference, '// Role-based PIC visibility helper:'));
@@ -20,7 +21,7 @@
     $prototypeStyle = substr($reference, strpos($reference, '<style>'), strpos($reference, '</style>') + 8 - strpos($reference, '<style>'));
     if ($user->canManageItflow()) {
         $workspace = str_replace('            <!-- Compact 2-Row Filter Toolbar', view('itflow.management-reports')->render() . view('itflow.dashboard')->render() . '            <!-- Compact 2-Row Filter Toolbar', $workspace);
-        $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', '<a id="navReportsBtn" href="/management-reports" class="sns-dashboard-link" style="display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;margin-bottom:6px;border-radius:12px;font-size:12px;font-weight:700;text-decoration:none"><i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i><span>Management Reports</span></a>' . "\n" . '                <div class="pt-2 pb-1 px-2">', $workspace);
+        $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', '<a id="navReportsBtn" href="/management-reports" class="sns-dashboard-link sns-reports-nav" style="display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;margin-bottom:6px;border-radius:12px;font-size:12px;font-weight:700;text-decoration:none"><i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i><span>Management Reports</span></a>' . "\n" . '                <div class="pt-2 pb-1 px-2">', $workspace);
     }
     $workspace = preg_replace('/\s*<button onclick="toggleMobileSidebar\(\)"[^>]*>\s*<i data-lucide="menu"[^>]*><\/i>\s*<\/button>/', '', $workspace);
     $workspace = str_replace('<div class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', '<div id="itflowBoardToolbar" class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', $workspace);
@@ -50,7 +51,8 @@
     <link rel="stylesheet" href="{{ asset('itflow/board.css') }}">
     @if ($user->canManageItflow())
         <link rel="stylesheet" href="{{ asset('itflow/dashboard.css') }}">
-        <link rel="stylesheet" href="{{ asset('itflow/management-reports.css') }}?v={{ @filemtime(public_path('itflow/management-reports.css')) ?: 1 }}">
+        <link rel="stylesheet"
+            href="{{ asset('itflow/management-reports.css') }}?v={{ @filemtime(public_path('itflow/management-reports.css')) ?: 1 }}">
     @endif
     <script src="https://unpkg.com/lucide@latest"></script>
     <script>tailwind.config = { darkMode: 'class', theme: { extend: { fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] }, colors: { brand: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 900: '#1e3a8a', 950: '#172554' } } } } };</script>
@@ -663,7 +665,6 @@
         setTimeout(function () { document.documentElement.classList.remove('sns-boot'); }, 1800);
     </script>
     <style id="sns-fluent">
-
         /* ═══ 1. TOKEN: permukaan kaca (acrylic) ═══ */
         :root {
             --sns-ease: cubic-bezier(.2, .8, .2, 1);
@@ -1198,18 +1199,48 @@
         }
 
         /* Animate only the theme control, not every card and sidebar node. */
-        header button[onclick="toggleDarkMode()"] { position: relative; }
-        header button[onclick="toggleDarkMode()"].sns-theme-switch svg { animation: sns-theme-icon .32s ease-out; }
-        header button[onclick="toggleDarkMode()"].sns-theme-switch::after {
-            content: ''; position: absolute; inset: -7px; border: 2px solid #60a5fa;
-            border-radius: 50%; pointer-events: none; animation: sns-theme-ring .36s ease-out both;
+        header button[onclick="toggleDarkMode()"] {
+            position: relative;
         }
-        @keyframes sns-theme-icon { 50% { transform: rotate(35deg) scale(1.25); } }
-        @keyframes sns-theme-ring { from { opacity: .8; transform: scale(.55); } to { opacity: 0; transform: scale(1.4); } }
+
+        header button[onclick="toggleDarkMode()"].sns-theme-switch svg {
+            animation: sns-theme-icon .32s ease-out;
+        }
+
+        header button[onclick="toggleDarkMode()"].sns-theme-switch::after {
+            content: '';
+            position: absolute;
+            inset: -7px;
+            border: 2px solid #60a5fa;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: sns-theme-ring .36s ease-out both;
+        }
+
+        @keyframes sns-theme-icon {
+            50% {
+                transform: rotate(35deg) scale(1.25);
+            }
+        }
+
+        @keyframes sns-theme-ring {
+            from {
+                opacity: .8;
+                transform: scale(.55);
+            }
+
+            to {
+                opacity: 0;
+                transform: scale(1.4);
+            }
+        }
 
         @media (prefers-reduced-motion: reduce) {
+
             header button[onclick="toggleDarkMode()"].sns-theme-switch svg,
-            header button[onclick="toggleDarkMode()"].sns-theme-switch::after { animation: none !important; }
+            header button[onclick="toggleDarkMode()"].sns-theme-switch::after {
+                animation: none !important;
+            }
 
             *,
             *::before,
@@ -1654,7 +1685,6 @@
 
     {{-- SNS LIGHT — tema terang senada login; mode gelap tidak tersentuh. --}}
     <style id="sns-light">
-
         /* ═══ 1. TOKEN: lapisan jelas → latar < kolom < kartu ═══ */
         html:not(.dark) {
             --sns-sidebar-bg: #c6defe;
@@ -1936,26 +1966,44 @@
     ================================================================= --}}
     <style id="sns-avatar-pro">
         /* ═══ AVATAR & PROFIL PIC — cincin gradasi, nama rapi, hover halus (light & dark) ═══ */
-        #avatarFilterGroup { gap: 8px; align-items: center; }
-        #avatarFilterGroup > * {
+        #avatarFilterGroup {
+            gap: 8px;
+            align-items: center;
+        }
+
+        #avatarFilterGroup>* {
             position: relative;
             border-radius: 9999px !important;
             font-weight: 700;
             letter-spacing: .02em;
             box-shadow: 0 0 0 2px var(--sns-toolbar-bg), 0 0 0 3.5px color-mix(in srgb, var(--sns-ring, #6366f1) 45%, transparent), 0 6px 12px -6px var(--sns-ring, #4f46e5);
-            transition: transform .22s cubic-bezier(.34,1.56,.64,1), box-shadow .22s, filter .22s;
+            transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), box-shadow .22s, filter .22s;
         }
-        #avatarFilterGroup > *:hover { transform: translateY(-2px) scale(1.1); filter: saturate(1.15); z-index: 2; }
-        #avatarFilterGroup > [class*="ring"], #avatarFilterGroup > .active, #avatarFilterGroup > [aria-pressed="true"] {
-            box-shadow: 0 0 0 2px var(--sns-toolbar-bg), 0 0 0 4px #3b82f6, 0 8px 16px -6px rgba(37,99,235,.7);
+
+        #avatarFilterGroup>*:hover {
+            transform: translateY(-2px) scale(1.1);
+            filter: saturate(1.15);
+            z-index: 2;
         }
+
+        #avatarFilterGroup>[class*="ring"],
+        #avatarFilterGroup>.active,
+        #avatarFilterGroup>[aria-pressed="true"] {
+            box-shadow: 0 0 0 2px var(--sns-toolbar-bg), 0 0 0 4px #3b82f6, 0 8px 16px -6px rgba(37, 99, 235, .7);
+        }
+
         /* avatar kecil di kartu task */
         .kanban-task-card [class*="rounded-full"][class*="w-"][class*="h-"] {
-            box-shadow: 0 0 0 1.5px var(--sns-card-bg), 0 0 0 3px rgba(99,102,241,.3);
+            box-shadow: 0 0 0 1.5px var(--sns-card-bg), 0 0 0 3px rgba(99, 102, 241, .3);
             font-weight: 700;
         }
+
         /* nama panggilan: huruf kapital rapi, tidak terpotong */
-        [data-pic-name], .kanban-task-card [class*="truncate"] { text-transform: uppercase; letter-spacing: .03em; }
+        [data-pic-name],
+        .kanban-task-card [class*="truncate"] {
+            text-transform: uppercase;
+            letter-spacing: .03em;
+        }
     </style>
     <style id="sns-toolbar">
         /* ═══ TOOLBAR 2 BARIS (layar ≥1280px) — posisi dikunci, tidak geser antar mode ═══
@@ -2387,10 +2435,13 @@
             background: transparent;
             transition: background .2s ease, color .2s ease, transform .2s ease, box-shadow .2s ease;
         }
-        #appSidebar .sns-dashboard-link > svg, #appSidebar .sns-dashboard-link > i {
+
+        #appSidebar .sns-dashboard-link>svg,
+        #appSidebar .sns-dashboard-link>i {
             flex-shrink: 0;
             transition: transform .25s cubic-bezier(.34, 1.56, .64, 1);
         }
+
         #appSidebar .sns-dashboard-link:hover,
         #appSidebar .sns-dashboard-link:focus-visible {
             background: var(--sns-sidebar-hover);
@@ -2398,10 +2449,19 @@
             transform: translateX(3px);
             outline: none;
         }
-        #appSidebar .sns-dashboard-link:hover > svg,
-        #appSidebar .sns-dashboard-link:hover > i { transform: scale(1.18) rotate(-6deg); }
-        #appSidebar .sns-dashboard-link:active { transform: translateX(3px) scale(.98); }
-        #appSidebar .sns-dashboard-link:focus-visible { box-shadow: 0 0 0 2px var(--sns-sidebar-active); }
+
+        #appSidebar .sns-dashboard-link:hover>svg,
+        #appSidebar .sns-dashboard-link:hover>i {
+            transform: scale(1.18) rotate(-6deg);
+        }
+
+        #appSidebar .sns-dashboard-link:active {
+            transform: translateX(3px) scale(.98);
+        }
+
+        #appSidebar .sns-dashboard-link:focus-visible {
+            box-shadow: 0 0 0 2px var(--sns-sidebar-active);
+        }
 
         /* Aktif: hanya link milik halaman yang sedang dibuka (sebelumnya Dashboard & Chat ikut menyala bersamaan) */
         body.dashboard-mode #appSidebar .sns-dashboard-nav,
@@ -2411,19 +2471,24 @@
             box-shadow: 0 8px 18px -8px rgba(37, 99, 235, .7);
             transform: none;
         }
+
         body.dashboard-mode #appSidebar #navChatBtn:not(:hover),
         body.chat-mode #appSidebar .sns-dashboard-nav:not(:hover) {
             background: transparent;
             color: var(--sns-sidebar-text);
             box-shadow: none;
         }
+
         body.chat-mode #navAllBoardsBtn {
             background: transparent !important;
             background-image: none !important;
             color: var(--sns-sidebar-text) !important;
             box-shadow: none !important;
         }
-        body.chat-mode #navAllBoardsBtn svg { color: var(--sns-sidebar-text) !important; }
+
+        body.chat-mode #navAllBoardsBtn svg {
+            color: var(--sns-sidebar-text) !important;
+        }
 
         /* Badge pesan belum dibaca */
         #chatUnreadBadge {
@@ -2441,7 +2506,12 @@
             box-shadow: 0 0 0 2px var(--sns-sidebar-bg), 0 4px 10px -2px rgba(239, 68, 68, .6);
             animation: snsBadgePulse 2s ease-in-out infinite;
         }
-        #chatUnreadBadge[hidden], #chatHeaderBadge[hidden] { display: none !important; }
+
+        #chatUnreadBadge[hidden],
+        #chatHeaderBadge[hidden] {
+            display: none !important;
+        }
+
         #chatHeaderBadge {
             min-width: 22px;
             height: 22px;
@@ -2457,18 +2527,35 @@
             box-shadow: 0 4px 10px -2px rgba(239, 68, 68, .55);
             animation: snsBadgePulse 2s ease-in-out infinite;
         }
+
         @keyframes snsBadgePulse {
-            0%, 100% { transform: scale(1); }
-            50% { transform: scale(1.08); }
+
+            0%,
+            100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.08);
+            }
         }
+
         @media (prefers-reduced-motion: reduce) {
-            #chatUnreadBadge, #chatHeaderBadge { animation: none; }
-            #appSidebar .sns-dashboard-link, #appSidebar .sns-dashboard-link > svg { transition: none; }
+
+            #chatUnreadBadge,
+            #chatHeaderBadge {
+                animation: none;
+            }
+
+            #appSidebar .sns-dashboard-link,
+            #appSidebar .sns-dashboard-link>svg {
+                transition: none;
+            }
         }
     </style>
 
     <style id="sns-aurora">
-/* ═══════════════════════════════════════════════════════════════
+        /* ═══════════════════════════════════════════════════════════════
    SNS AURORA SOFT — layer tema paling akhir.
    Pastel, kontras lembut, tanpa glow neon. Bentuk/layout lama
    tidak diubah. Hapus blok <style id="sns-aurora"> untuk revert.
@@ -2476,657 +2563,78 @@
    lama yang memakai html:not(.dark) / html.dark)
 ═══════════════════════════════════════════════════════════════ */
 
-/* ── 1. TOKEN ─────────────────────────────────────────────── */
-:root {
-    /* gradien tombol & item aktif: mid-tone lembut, teks putih tetap terbaca */
-    --au-flow: linear-gradient(115deg, #2f9484 0%, #4f7fcb 42%, #7b68cf 74%, #a56bc4 100%);
-    --au-ribbon: linear-gradient(90deg, transparent, #8ad8c3, #8cc9ec, #ab9ae8, #ecaedd, transparent);
-
-    --au-ink: #2a2f4a;
-    --au-todo: #a99be8;
-    --au-prog: #7cc4e8;
-    --au-done: #7fd1b5;
-}
-
-html:not(.dark) {
-    --sns-sidebar-text: #46507a;
-    --sns-sidebar-hover: rgba(255, 255, 255, .72);
-    --sns-sidebar-active: #6d67d0;
-    --sns-main-bg: transparent;
-    --sns-header-bg: rgba(250, 250, 255, .72);
-    --sns-header-border: rgba(150, 150, 210, .22);
-    --sns-toolbar-bg: rgba(250, 250, 255, .55);
-    --sns-toolbar-border: rgba(150, 150, 210, .2);
-    --sns-col-bg: rgba(255, 255, 255, .5);
-    --sns-col-border: rgba(255, 255, 255, .85);
-    --sns-col-title: #34396a;
-
-    --sns-card-bg: #fdfdff;
-    --sns-card-border: #e1e4f3;
-    --sns-card-border-hover: #a7a0e6;
-    --sns-card-shadow: 0 1px 2px rgba(70, 70, 140, .07), 0 8px 16px -10px rgba(90, 80, 170, .22), inset 0 1px 0 #fff;
-    --sns-card-shadow-hover: 0 16px 28px -14px rgba(110, 100, 200, .38), 0 3px 8px -4px rgba(70, 70, 140, .12), inset 0 1px 0 #fff;
-    --sns-spot: rgba(140, 125, 225, .12);
-
-    --sns-input-bg: #f4f5fc;
-    --sns-input-border: #d4d8ec;
-    --sns-input-focus-border: #7b8fe0;
-    --sns-modal-bg: #ffffff;
-    --sns-modal-border: #d4d8ec;
-    --sns-modal-header-bg: #f3f4fc;
-    --sns-backdrop: rgba(40, 40, 90, .45);
-}
-
-html.dark {
-    --sns-sidebar-text: #9aa3c7;
-    --sns-sidebar-hover: rgba(255, 255, 255, .06);
-    --sns-sidebar-active: #6d67d0;
-    --sns-main-bg: transparent;
-    --sns-header-bg: rgba(14, 19, 40, .62);
-    --sns-toolbar-bg: rgba(14, 19, 40, .48);
-    --sns-col-bg: rgba(16, 22, 46, .55);
-    --sns-col-border: rgba(255, 255, 255, .07);
-    --sns-col-title: #b4bde0;
-
-    --sns-card-bg: rgba(24, 32, 58, .86);
-    --sns-card-border: rgba(255, 255, 255, .07);
-    --sns-card-border-hover: rgba(167, 160, 230, .55);
-    --sns-card-shadow: 0 1px 3px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .04);
-    --sns-card-shadow-hover: 0 14px 28px -12px rgba(0, 0, 0, .6), 0 0 0 1px rgba(167, 160, 230, .3);
-    --sns-spot: rgba(167, 160, 230, .14);
-
-    --sns-input-focus-border: #a7a0e6;
-}
-
-/* ── 2. LATAR AURORA PASTEL ───────────────────────────────── */
-html:not(.dark) body {
-    background-color: #eef0fa !important;
-    background-image: none !important;
-}
-
-html.dark body {
-    background-color: #0c1020 !important;
-    background-image: none !important;
-}
-
-html:not(.dark) body::before {
-    background:
-        radial-gradient(44% 40% at 10% 12%, rgba(120, 215, 190, .5), transparent 72%),
-        radial-gradient(42% 42% at 88% 8%, rgba(160, 140, 235, .45), transparent 72%),
-        radial-gradient(46% 42% at 72% 94%, rgba(120, 200, 240, .45), transparent 72%),
-        radial-gradient(38% 38% at 6% 90%, rgba(240, 165, 215, .36), transparent 72%) !important;
-}
-
-html.dark body::before {
-    background:
-        radial-gradient(44% 40% at 10% 12%, rgba(60, 170, 150, .3), transparent 72%),
-        radial-gradient(42% 42% at 88% 8%, rgba(110, 90, 210, .4), transparent 72%),
-        radial-gradient(46% 42% at 72% 94%, rgba(70, 150, 210, .28), transparent 72%),
-        radial-gradient(38% 38% at 6% 90%, rgba(190, 100, 190, .24), transparent 72%) !important;
-}
-
-/* tirai aurora lembut */
-html::after {
-    content: "";
-    position: fixed;
-    left: -25%;
-    right: -25%;
-    top: -16%;
-    height: 64vh;
-    z-index: -2;
-    pointer-events: none;
-    background: linear-gradient(100deg,
-            transparent 6%,
-            rgba(130, 220, 195, .7) 26%,
-            rgba(130, 205, 240, .6) 44%,
-            rgba(170, 150, 238, .65) 62%,
-            rgba(240, 170, 220, .5) 80%,
-            transparent 94%);
-    filter: blur(72px);
-    opacity: .55;
-    transform: skewY(-7deg);
-    animation: au-drift 30s ease-in-out infinite alternate;
-    will-change: transform;
-}
-
-html.dark::after {
-    opacity: .36;
-}
-
-@keyframes au-drift {
-    from {
-        transform: translate3d(-4%, 0, 0) skewY(-7deg);
-    }
-
-    to {
-        transform: translate3d(5%, 6vh, 0) skewY(-3deg);
-    }
-}
-
-html:is(.dark, :not(.dark)) body::after {
-    background: radial-gradient(560px circle at var(--px, 72%) var(--py, 8%), rgba(150, 135, 230, .1), transparent 65%) !important;
-}
-
-/* ── 3. SIDEBAR: panel gradien aurora pastel ───────────────── */
-html:is(.dark,:not(.dark)) body #appSidebar {
-    backdrop-filter: blur(16px) saturate(1.3);
-    -webkit-backdrop-filter: blur(16px) saturate(1.3);
-}
-
-html:not(.dark) body #appSidebar {
-    background-color: #dfe8f6 !important;
-    background-image: linear-gradient(170deg, #d7ece8 0%, #dde5f7 46%, #eadff4 100%) !important;
-    border-right: 1px solid rgba(150, 150, 210, .28) !important;
-    box-shadow: 4px 0 22px -12px rgba(90, 80, 170, .3) !important;
-}
-
-html:not(.dark) body #appSidebar .h-14 {
-    background-color: rgba(255, 255, 255, .38) !important;
-    border-bottom: 1px solid rgba(150, 150, 210, .2) !important;
-}
-
-html.dark body #appSidebar {
-    background-color: #10172b !important;
-    background-image: linear-gradient(170deg, #0f1c28 0%, #131a34 50%, #1b1632 100%) !important;
-    border-right: 1px solid rgba(255, 255, 255, .06) !important;
-}
-
-html.dark body #appSidebar .h-14 {
-    background-color: rgba(255, 255, 255, .03) !important;
-}
-
-html:not(.dark) body #appSidebar [class*="text-\[10px\]"][class*="uppercase"],
-html:not(.dark) body #appSidebar .block.text-\[10px\] {
-    color: #5d6690 !important;
-}
-
-/* item biasa */
-html:not(.dark) body #navAllBoardsBtn:hover,
-html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):hover {
-    background-color: rgba(255, 255, 255, .72) !important;
-    color: var(--au-ink) !important;
-}
-
-/* item aktif: gradien aurora lembut */
-html:not(.dark) body:not(.dashboard-mode) #navAllBoardsBtn.active-scope,
-html:not(.dark) body:not(.dashboard-mode) #navAllBoardsBtn[class*="bg-brand-600"],
-html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-600"],
-html.dark body:not(.dashboard-mode) #navAllBoardsBtn.active-scope,
-html.dark body:not(.dashboard-mode) #navAllBoardsBtn[class*="bg-brand-600"],
-html.dark body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-600"],
-html:is(.dark,:not(.dark)) body.dashboard-mode .sns-dashboard-link {
-    background-color: transparent !important;
-    background-image: var(--au-flow) !important;
-    color: #fff !important;
-    box-shadow: 0 8px 18px -10px rgba(100, 90, 200, .6), inset 0 1px 0 rgba(255, 255, 255, .2) !important;
-}
-
-html:is(.dark,:not(.dark)) body #sidebarProjectTree button[onclick^="selectSidebarScope"][class*="bg-emerald-600"] {
-    background-color: transparent !important;
-    background-image: linear-gradient(115deg, #2f9484, #3a8fae) !important;
-    color: #fff !important;
-    box-shadow: 0 8px 16px -10px rgba(40, 140, 150, .6) !important;
-}
-
-/* induk terpilih: tint lembut */
-html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-50"] {
-    background-color: rgba(255, 255, 255, .85) !important;
-    color: #4a46b0 !important;
-}
-
-html.dark body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-50"] {
-    background-color: rgba(167, 160, 230, .16) !important;
-    color: #cfcaf7 !important;
-}
-
-/* + Project: chip dengan border gradien aurora */
-html:not(.dark) body #appSidebar button[onclick="openNewBoardModal()"] {
-    border: 1px solid transparent !important;
-    background:
-        linear-gradient(rgba(255, 255, 255, .92), rgba(255, 255, 255, .92)) padding-box,
-        linear-gradient(115deg, #8ad8c3, #ab9ae8, #ecaedd) border-box !important;
-    color: #3d3f86 !important;
-}
-
-html.dark body #appSidebar button[onclick="openNewBoardModal()"] {
-    border: 1px solid transparent !important;
-    background:
-        linear-gradient(#141b36, #141b36) padding-box,
-        linear-gradient(115deg, #5fbfa8, #8d80e0, #d68fc6) border-box !important;
-    color: #dcd8fa !important;
-}
-
-html:is(.dark,:not(.dark)) body #appSidebar button[onclick="openNewBoardModal()"]:hover {
-    filter: brightness(1.04);
-}
-
-/* ── 4. HEADER & TOOLBAR ──────────────────────────────────── */
-html:not(.dark) body header.h-14 {
-    box-shadow: 0 1px 0 rgba(150, 150, 210, .2), 0 14px 28px -24px rgba(90, 80, 170, .4) !important;
-}
-
-header.h-14::after {
-    background: var(--au-ribbon) !important;
-    background-size: 220% 100% !important;
-    opacity: .75;
-}
-
-header.h-14::before {
-    background: linear-gradient(105deg, transparent 40%, rgba(150, 135, 230, .12) 50%, transparent 60%);
-    background-size: 300% 100%;
-    background-position: 150% 0;
-}
-
-@supports (background-clip: text) or (-webkit-background-clip: text) {
-    html:not(.dark) body header.h-14 :is(h1, h2) {
-        background-image: linear-gradient(90deg, #2a2f4a, #5a5fc7 85%) !important;
-    }
-
-    html.dark body header.h-14 :is(h1, h2) {
-        background-image: linear-gradient(90deg, #ffffff, #c9c4f5 85%) !important;
-    }
-}
-
-html:not(.dark) body header.h-14 button:not([class*="bg-brand-"]):not([class*="bg-emerald-"]):hover {
-    background-color: rgba(130, 120, 215, .12);
-    box-shadow: 0 0 0 1px rgba(130, 120, 215, .24);
-}
-
-html:is(.dark,:not(.dark)) body #itflowBoardToolbar,
-html:is(.dark,:not(.dark)) body div[class*="bg-white/80"][class*="border-b"] {
-    background-color: var(--sns-toolbar-bg) !important;
-    backdrop-filter: blur(14px) saturate(1.3);
-    -webkit-backdrop-filter: blur(14px) saturate(1.3);
-}
-
-html:not(.dark) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) {
-    border-color: rgba(150, 150, 210, .22) !important;
-}
-
-html:not(.dark) body #searchInput {
-    border-width: 1px !important;
-}
-
-/* ── 5. KOLOM: tint lembut per kolom ──────────────────────── */
-html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] {
-    border-color: var(--sns-col-border) !important;
-}
-
-html:not(.dark) body main .grid>div[class*="rounded-2xl"] {
-    box-shadow: 0 12px 28px -20px rgba(90, 80, 170, .4), 0 1px 2px rgba(70, 70, 140, .08) !important;
-}
-
-html:not(.dark) body main .grid>div:has(> div > #col-todo) {
-    --col-accent: var(--au-todo);
-    background-color: rgba(214, 205, 248, .55) !important;
-}
-
-html:not(.dark) body main .grid>div:has(> div > #col-in_progress) {
-    --col-accent: var(--au-prog) !important;
-    background-color: rgba(190, 224, 246, .55) !important;
-}
-
-html:not(.dark) body main .grid>div:has(> div > #col-done) {
-    --col-accent: var(--au-done) !important;
-    background-color: rgba(190, 234, 220, .58) !important;
-}
-
-html.dark body main .grid>div:has(> div > #col-todo) {
-    --col-accent: var(--au-todo);
-    background-color: rgba(125, 105, 205, .16) !important;
-}
-
-html.dark body main .grid>div:has(> div > #col-in_progress) {
-    --col-accent: var(--au-prog) !important;
-    background-color: rgba(70, 150, 200, .16) !important;
-}
-
-html.dark body main .grid>div:has(> div > #col-done) {
-    --col-accent: var(--au-done) !important;
-    background-color: rgba(60, 170, 140, .16) !important;
-}
-
-/* garis atas kolom: tanpa glow neon */
-html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"]::before {
-    box-shadow: 0 3px 10px color-mix(in srgb, var(--col-accent) 40%, transparent);
-    opacity: .85;
-}
-
-html:is(.dark,:not(.dark)) body main .grid>div:has(.sortable-ghost) {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--col-accent) 40%, transparent), 0 20px 40px -24px var(--col-accent) !important;
-}
-
-html:is(.dark,:not(.dark)) body div:has(> div > #col-todo) span.w-2\.5 {
-    background: var(--au-todo) !important;
-    box-shadow: 0 0 0 4px rgba(169, 155, 232, .22) !important;
-}
-
-html:is(.dark,:not(.dark)) body div:has(> div > #col-in_progress) span.w-2\.5 {
-    background: var(--au-prog) !important;
-    box-shadow: 0 0 0 4px rgba(124, 196, 232, .22) !important;
-}
-
-html:is(.dark,:not(.dark)) body div:has(> div > #col-done) span.w-2\.5 {
-    background: var(--au-done) !important;
-    box-shadow: 0 0 0 4px rgba(127, 209, 181, .22) !important;
-}
-
-div:has(> div > #col-in_progress) span.w-2\.5::after {
-    background: var(--au-prog);
-}
-
-html:is(.dark,:not(.dark)) body #count-todo {
-    background: rgba(169, 155, 232, .28) !important;
-    color: #4a3fa8 !important;
-}
-
-html:is(.dark,:not(.dark)) body #count-in_progress {
-    background: rgba(124, 196, 232, .3) !important;
-    color: #1f6a8c !important;
-}
-
-html:is(.dark,:not(.dark)) body [id^="count-done"] {
-    background: rgba(127, 209, 181, .32) !important;
-    color: #1d6b55 !important;
-}
-
-html.dark body #count-todo {
-    color: #cfc8fa !important;
-}
-
-html.dark body #count-in_progress {
-    color: #a9dcf2 !important;
-}
-
-html.dark body [id^="count-done"] {
-    color: #a6e6d0 !important;
-}
-
-/* ── 6. KARTU ─────────────────────────────────────────────── */
-.kanban-task-card::before {
-    background: linear-gradient(180deg, #8ad8c3, #8cc9ec 40%, #ab9ae8 75%, #ecaedd);
-    box-shadow: 0 0 8px rgba(150, 135, 230, .35);
-}
-
-html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) {
-    background-color: var(--sns-card-bg) !important;
-    position: relative;
-}
-
-html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]) {
-    border-color: var(--sns-card-border) !important;
-}
-
-html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]):hover {
-    border-color: var(--sns-card-border-hover) !important;
-}
-
-html:is(.dark,:not(.dark)) body #col-todo .kanban-task-card {
-    background-image: linear-gradient(135deg, rgba(169, 155, 232, .12), transparent 50%) !important;
-}
-
-html:is(.dark,:not(.dark)) body #col-in_progress .kanban-task-card {
-    background-image: linear-gradient(135deg, rgba(124, 196, 232, .14), transparent 50%) !important;
-}
-
-html:is(.dark,:not(.dark)) body #col-done .kanban-task-card {
-    background-image: linear-gradient(135deg, rgba(127, 209, 181, .16), transparent 50%) !important;
-}
-
-.sortable-chosen .kanban-task-card {
-    box-shadow: 0 0 0 2px rgba(150, 135, 230, .5) !important;
-}
-
-html:is(.dark,:not(.dark)) body .kanban-column .h-full[class*="bg-brand-500"] {
-    background-color: transparent !important;
-    background-image: linear-gradient(90deg, #7cc4e8, #a393e6) !important;
-}
-
-html:is(.dark,:not(.dark)) body .kanban-column .h-full[class*="bg-emerald-500"] {
-    background-color: transparent !important;
-    background-image: linear-gradient(90deg, #7fd1b5, #7cc4e8) !important;
-}
-
-/* ── 7. TOMBOL & BADGE ────────────────────────────────────── */
-html:is(.dark,:not(.dark)) body button.primary,
-html:is(.dark,:not(.dark)) body button[class~="bg-brand-600"],
-html:is(.dark,:not(.dark)) body :is(header, main) button.bg-brand-600 {
-    background-color: transparent !important;
-    background-image: var(--au-flow) !important;
-    color: #fff !important;
-    border-color: transparent !important;
-    box-shadow: 0 10px 20px -12px rgba(100, 90, 200, .6), inset 0 1px 0 rgba(255, 255, 255, .2) !important;
-}
-
-html:is(.dark,:not(.dark)) body button.primary:hover,
-html:is(.dark,:not(.dark)) body button[class~="bg-brand-600"]:hover {
-    filter: brightness(1.06);
-}
-
-html:is(.dark,:not(.dark)) body #btnExportExcel {
-    background-color: transparent !important;
-    background-image: linear-gradient(115deg, #2f9484, #3a8fae) !important;
-    box-shadow: 0 10px 18px -12px rgba(40, 140, 150, .6) !important;
-}
-
-html:not(.dark) body :is(#activeRolePill, #activeScopeBoardBadge) {
-    background: rgba(150, 135, 230, .16) !important;
-    color: #4a46b0 !important;
-    border-color: rgba(150, 135, 230, .32) !important;
-}
-
-html.dark body :is(#activeRolePill, #activeScopeBoardBadge) {
-    background: rgba(167, 160, 230, .16) !important;
-    color: #cfcaf7 !important;
-    border-color: rgba(167, 160, 230, .3) !important;
-}
-
-/* ── 8. PALET TEKS & PERMUKAAN (light): biru pekat → netral lembut ── */
-html:not(.dark) body .text-slate-400 {
-    color: #8087a6;
-}
-
-html:not(.dark) body .text-slate-500 {
-    color: #666d8f;
-}
-
-html:not(.dark) body .text-slate-600 {
-    color: #4d5477;
-}
-
-html:not(.dark) body :is(.text-slate-700, .text-slate-800, .text-slate-900) {
-    color: var(--au-ink);
-}
-
-html:not(.dark) body :is(.text-brand-500, .text-brand-600, .text-brand-700) {
-    color: #5a5fc7;
-}
-
-html:not(.dark) body .bg-slate-50 {
-    background-color: #f5f6fc;
-}
-
-html:not(.dark) body :is(.bg-slate-100, .hover\:bg-slate-100:hover) {
-    background-color: #eceef8;
-}
-
-html:not(.dark) body .bg-brand-50 {
-    background-color: #e8eafb;
-}
-
-html:not(.dark) body [class*="border-slate-100"]:not([class*="border-l-"]) {
-    border-color: #e6e8f5;
-}
-
-html:not(.dark) body :is([class*="border-slate-200"], [class*="border-slate-300"]):not([class*="border-l-"]) {
-    border-color: #d4d8ec;
-}
-
-html:not(.dark) body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
-    background-color: #f4f5fc;
-    border-color: #d4d8ec;
-    color: var(--au-ink);
-}
-
-html:not(.dark) body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus {
-    background-color: #fff;
-    border-color: #7b8fe0;
-    box-shadow: 0 0 0 4px rgba(130, 120, 215, .16);
-}
-
-html.dark body :is(.dark\:text-brand-300, .dark\:text-brand-400, .text-brand-500) {
-    color: #b8b4f0;
-}
-
-/* ── 9. FOKUS, SELEKSI, SCROLLBAR ─────────────────────────── */
-::selection {
-    background: #8a7fdc;
-    color: #fff;
-}
-
-html:is(.dark,:not(.dark)) body :focus-visible {
-    outline: 2px solid #8a85e0 !important;
-    outline-offset: 2px;
-}
-
-html:is(.dark,:not(.dark)) body .kanban-scroll::-webkit-scrollbar-thumb,
-html:is(.dark,:not(.dark)) body #appSidebar ::-webkit-scrollbar-thumb {
-    background: rgba(140, 125, 225, .32);
-}
-
-/* ── 10. LOGIN (hanya ada di prototype) ───────────────────── */
-#loginScreen {
-    background: transparent !important;
-}
-
-html:not(.dark) #loginScreen>div {
-    background: rgba(255, 255, 255, .72) !important;
-    border: 1px solid rgba(255, 255, 255, .9) !important;
-    backdrop-filter: blur(22px) saturate(1.4);
-    -webkit-backdrop-filter: blur(22px) saturate(1.4);
-    box-shadow: 0 30px 70px -34px rgba(90, 80, 170, .4) !important;
-}
-
-html.dark #loginScreen>div {
-    background: rgba(16, 22, 46, .66) !important;
-    border-color: rgba(255, 255, 255, .08) !important;
-    backdrop-filter: blur(22px) saturate(1.4);
-    -webkit-backdrop-filter: blur(22px) saturate(1.4);
-}
-
-[class*="from-brand-600"][class*="to-indigo-600"] {
-    background-image: linear-gradient(135deg, #3fa797, #7b68cf) !important;
-}
-
-/* ── 11. HEMAT GERAK ──────────────────────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-
-    html::after,
-    body::before {
-        animation: none !important;
-    }
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   12. SOLID & PROFESIONAL
-   Latar tetap aurora lembut, tetapi semua yang dibaca/diklik
-   (header, toolbar, kolom, kartu, modal, form, teks) dibuat solid,
-   berborder jelas, dan berkontras tinggi supaya tegas dan nyaman.
-═══════════════════════════════════════════════════════════════ */
-
-/* ── 12.1 Token: permukaan solid ──────────────────────────── */
-html:not(.dark) {
-    --au-ink: #161a38;
-    --sns-sidebar-text: #2c3360;
-    --sns-header-bg: rgba(255, 255, 255, .93);
-    --sns-header-border: #cfd4ea;
-    --sns-toolbar-bg: rgba(255, 255, 255, .88);
-    --sns-toolbar-border: #d0d5ea;
-    --sns-card-bg: #ffffff;
-    --sns-card-border: #c9cfe8;
-    --sns-card-border-hover: #8b7be0;
-    --sns-card-shadow: 0 1px 2px rgba(30, 35, 90, .10), 0 6px 14px -8px rgba(60, 60, 150, .32);
-    --sns-card-shadow-hover: 0 16px 28px -14px rgba(90, 80, 200, .5), 0 2px 6px rgba(30, 35, 90, .12);
-    --sns-col-title: #161a38;
-    --sns-modal-bg: #ffffff;
-    --sns-modal-header-bg: #eef0fb;
-    --sns-modal-border: #c9cfe8;
-}
-
-html.dark {
-    --sns-sidebar-text: #c2c9e8;
-    --sns-header-bg: rgba(12, 17, 36, .94);
-    --sns-header-border: #2a3358;
-    --sns-toolbar-bg: rgba(12, 17, 36, .86);
-    --sns-card-bg: #1b2344;
-    --sns-card-border: #2f3965;
-    --sns-card-border-hover: #a7a0e6;
-    --sns-card-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 14px -8px rgba(0, 0, 0, .6);
-    --sns-card-shadow-hover: 0 16px 30px -14px rgba(0, 0, 0, .75), 0 0 0 1px rgba(167, 160, 230, .45);
-    --sns-col-title: #eef1ff;
-    --sns-modal-bg: #141b38;
-    --sns-modal-header-bg: #1b2344;
-    --sns-modal-border: #323d6c;
-}
-
-/* ── 12.2 Tipografi: lebih tebal & kontras ─────────────────── */
-html:is(.dark,:not(.dark)) body {
-    font-weight: 500;
-    text-rendering: optimizeLegibility;
-}
-
-html:not(.dark) body .text-slate-400 {
-    color: #6b7396;
-}
-
-html:not(.dark) body .text-slate-500 {
-    color: #565e82;
-}
-
-html:not(.dark) body .text-slate-600 {
-    color: #3e4568;
-}
-
-html:not(.dark) body :is(.text-slate-700, .text-slate-800, .text-slate-900) {
-    color: var(--au-ink);
-}
-
-html:not(.dark) body :is(input, textarea)::placeholder {
-    color: #7a82a6;
-}
-
-html.dark body :is(.text-slate-400, .dark\:text-slate-400) {
-    color: #a9b1d4;
-}
-
-html.dark body .text-slate-500 {
-    color: #98a1c8;
-}
-
-html.dark body :is(.dark\:text-slate-300, .text-slate-300) {
-    color: #d3d9f3;
-}
-
-html.dark body :is(.dark\:text-slate-200, .dark\:text-slate-100, .text-slate-100) {
-    color: #f1f4ff;
-}
-
-/* ── 12.3 Header & toolbar: solid, garis tegas ─────────────── */
-html:is(.dark,:not(.dark)) body header.h-14 {
-    background-color: var(--sns-header-bg) !important;
-    border-bottom: 1px solid var(--sns-header-border) !important;
-}
-
-@supports (background-clip: text) or (-webkit-background-clip: text) {
-
-    html:is(.dark,:not(.dark)) body header.h-14 :is(h1, h2) {
-        background: none !important;
-        -webkit-text-fill-color: currentColor !important;
-        color: var(--au-ink) !important;
-        font-weight: 700;
-        font-size: 1.0625rem;
-        letter-spacing: -.01em;
-    }
+        /* ── 1. TOKEN ─────────────────────────────────────────────── */
+        :root {
+            /* gradien tombol & item aktif: mid-tone lembut, teks putih tetap terbaca */
+            --au-flow: linear-gradient(115deg, #2f9484 0%, #4f7fcb 42%, #7b68cf 74%, #a56bc4 100%);
+            --au-ribbon: linear-gradient(90deg, transparent, #8ad8c3, #8cc9ec, #ab9ae8, #ecaedd, transparent);
+
+            --au-ink: #2a2f4a;
+            --au-todo: #a99be8;
+            --au-prog: #7cc4e8;
+            --au-done: #7fd1b5;
+        }
+
+        html:not(.dark) {
+            --sns-sidebar-text: #46507a;
+            --sns-sidebar-hover: rgba(255, 255, 255, .72);
+            --sns-sidebar-active: #6d67d0;
+            --sns-main-bg: transparent;
+            --sns-header-bg: rgba(250, 250, 255, .72);
+            --sns-header-border: rgba(150, 150, 210, .22);
+            --sns-toolbar-bg: rgba(250, 250, 255, .55);
+            --sns-toolbar-border: rgba(150, 150, 210, .2);
+            --sns-col-bg: rgba(255, 255, 255, .5);
+            --sns-col-border: rgba(255, 255, 255, .85);
+            --sns-col-title: #34396a;
+
+            --sns-card-bg: #fdfdff;
+            --sns-card-border: #e1e4f3;
+            --sns-card-border-hover: #a7a0e6;
+            --sns-card-shadow: 0 1px 2px rgba(70, 70, 140, .07), 0 8px 16px -10px rgba(90, 80, 170, .22), inset 0 1px 0 #fff;
+            --sns-card-shadow-hover: 0 16px 28px -14px rgba(110, 100, 200, .38), 0 3px 8px -4px rgba(70, 70, 140, .12), inset 0 1px 0 #fff;
+            --sns-spot: rgba(140, 125, 225, .12);
+
+            --sns-input-bg: #f4f5fc;
+            --sns-input-border: #d4d8ec;
+            --sns-input-focus-border: #7b8fe0;
+            --sns-modal-bg: #ffffff;
+            --sns-modal-border: #d4d8ec;
+            --sns-modal-header-bg: #f3f4fc;
+            --sns-backdrop: rgba(40, 40, 90, .45);
+        }
+
+        html.dark {
+            --sns-sidebar-text: #9aa3c7;
+            --sns-sidebar-hover: rgba(255, 255, 255, .06);
+            --sns-sidebar-active: #6d67d0;
+            --sns-main-bg: transparent;
+            --sns-header-bg: rgba(14, 19, 40, .62);
+            --sns-toolbar-bg: rgba(14, 19, 40, .48);
+            --sns-col-bg: rgba(16, 22, 46, .55);
+            --sns-col-border: rgba(255, 255, 255, .07);
+            --sns-col-title: #b4bde0;
+
+            --sns-card-bg: rgba(24, 32, 58, .86);
+            --sns-card-border: rgba(255, 255, 255, .07);
+            --sns-card-border-hover: rgba(167, 160, 230, .55);
+            --sns-card-shadow: 0 1px 3px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .04);
+            --sns-card-shadow-hover: 0 14px 28px -12px rgba(0, 0, 0, .6), 0 0 0 1px rgba(167, 160, 230, .3);
+            --sns-spot: rgba(167, 160, 230, .14);
+
+            --sns-input-focus-border: #a7a0e6;
+        }
+
+        /* ── 2. LATAR AURORA PASTEL ───────────────────────────────── */
+        html:not(.dark) body {
+            background-color: #eef0fa !important;
+            background-image: none !important;
+        }
+
+        html.dark body {
+            background-color: #0c1020 !important;
+            background-image: none !important;
+        }
 
     html.dark body header.h-14 :is(h1, h2) {
         color: #f4f6ff !important;
@@ -3633,10 +3141,1334 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
     color: #eef1ff !important;
 }
 
+        html.dark body::before {
+            background:
+                radial-gradient(44% 40% at 10% 12%, rgba(60, 170, 150, .3), transparent 72%),
+                radial-gradient(42% 42% at 88% 8%, rgba(110, 90, 210, .4), transparent 72%),
+                radial-gradient(46% 42% at 72% 94%, rgba(70, 150, 210, .28), transparent 72%),
+                radial-gradient(38% 38% at 6% 90%, rgba(190, 100, 190, .24), transparent 72%) !important;
+        }
+
+        /* tirai aurora lembut */
+        html::after {
+            content: "";
+            position: fixed;
+            left: -25%;
+            right: -25%;
+            top: -16%;
+            height: 64vh;
+            z-index: -2;
+            pointer-events: none;
+            background: linear-gradient(100deg,
+                    transparent 6%,
+                    rgba(130, 220, 195, .7) 26%,
+                    rgba(130, 205, 240, .6) 44%,
+                    rgba(170, 150, 238, .65) 62%,
+                    rgba(240, 170, 220, .5) 80%,
+                    transparent 94%);
+            filter: blur(72px);
+            opacity: .55;
+            transform: skewY(-7deg);
+            animation: au-drift 30s ease-in-out infinite alternate;
+            will-change: transform;
+        }
+
+        html.dark::after {
+            opacity: .36;
+        }
+
+        @keyframes au-drift {
+            from {
+                transform: translate3d(-4%, 0, 0) skewY(-7deg);
+            }
+
+            to {
+                transform: translate3d(5%, 6vh, 0) skewY(-3deg);
+            }
+        }
+
+        html:is(.dark, :not(.dark)) body::after {
+            background: radial-gradient(560px circle at var(--px, 72%) var(--py, 8%), rgba(150, 135, 230, .1), transparent 65%) !important;
+        }
+
+        /* ── 3. SIDEBAR: panel gradien aurora pastel ───────────────── */
+        html:is(.dark, :not(.dark)) body #appSidebar {
+            backdrop-filter: blur(16px) saturate(1.3);
+            -webkit-backdrop-filter: blur(16px) saturate(1.3);
+        }
+
+        html:not(.dark) body #appSidebar {
+            background-color: #dfe8f6 !important;
+            background-image: linear-gradient(170deg, #d7ece8 0%, #dde5f7 46%, #eadff4 100%) !important;
+            border-right: 1px solid rgba(150, 150, 210, .28) !important;
+            box-shadow: 4px 0 22px -12px rgba(90, 80, 170, .3) !important;
+        }
+
+        html:not(.dark) body #appSidebar .h-14 {
+            background-color: rgba(255, 255, 255, .38) !important;
+            border-bottom: 1px solid rgba(150, 150, 210, .2) !important;
+        }
+
+        html.dark body #appSidebar {
+            background-color: #10172b !important;
+            background-image: linear-gradient(170deg, #0f1c28 0%, #131a34 50%, #1b1632 100%) !important;
+            border-right: 1px solid rgba(255, 255, 255, .06) !important;
+        }
+
+        html.dark body #appSidebar .h-14 {
+            background-color: rgba(255, 255, 255, .03) !important;
+        }
+
+        html:not(.dark) body #appSidebar [class*="text-\[10px\]"][class*="uppercase"],
+        html:not(.dark) body #appSidebar .block.text-\[10px\] {
+            color: #5d6690 !important;
+        }
+
+        /* item biasa */
+        html:not(.dark) body #navAllBoardsBtn:hover,
+        html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):hover {
+            background-color: rgba(255, 255, 255, .72) !important;
+            color: var(--au-ink) !important;
+        }
+
+        /* item aktif: gradien aurora lembut */
+        html:not(.dark) body:not(.dashboard-mode) #navAllBoardsBtn.active-scope,
+        html:not(.dark) body:not(.dashboard-mode) #navAllBoardsBtn[class*="bg-brand-600"],
+        html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-600"],
+        html.dark body:not(.dashboard-mode) #navAllBoardsBtn.active-scope,
+        html.dark body:not(.dashboard-mode) #navAllBoardsBtn[class*="bg-brand-600"],
+        html.dark body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-600"],
+        html:is(.dark, :not(.dark)) body.dashboard-mode:not(.reports-mode) .sns-dashboard-nav {
+            background-color: transparent !important;
+            background-image: var(--au-flow) !important;
+            color: #fff !important;
+            box-shadow: 0 8px 18px -10px rgba(100, 90, 200, .6), inset 0 1px 0 rgba(255, 255, 255, .2) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree button[onclick^="selectSidebarScope"][class*="bg-emerald-600"] {
+            background-color: transparent !important;
+            background-image: linear-gradient(115deg, #2f9484, #3a8fae) !important;
+            color: #fff !important;
+            box-shadow: 0 8px 16px -10px rgba(40, 140, 150, .6) !important;
+        }
+
+        /* induk terpilih: tint lembut */
+        html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-50"] {
+            background-color: rgba(255, 255, 255, .85) !important;
+            color: #4a46b0 !important;
+        }
+
+        html.dark body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-50"] {
+            background-color: rgba(167, 160, 230, .16) !important;
+            color: #cfcaf7 !important;
+        }
+
+        /* + Project: chip dengan border gradien aurora */
+        html:not(.dark) body #appSidebar button[onclick="openNewBoardModal()"] {
+            border: 1px solid transparent !important;
+            background:
+                linear-gradient(rgba(255, 255, 255, .92), rgba(255, 255, 255, .92)) padding-box,
+                linear-gradient(115deg, #8ad8c3, #ab9ae8, #ecaedd) border-box !important;
+            color: #3d3f86 !important;
+        }
+
+        html.dark body #appSidebar button[onclick="openNewBoardModal()"] {
+            border: 1px solid transparent !important;
+            background:
+                linear-gradient(#141b36, #141b36) padding-box,
+                linear-gradient(115deg, #5fbfa8, #8d80e0, #d68fc6) border-box !important;
+            color: #dcd8fa !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #appSidebar button[onclick="openNewBoardModal()"]:hover {
+            filter: brightness(1.04);
+        }
+
+        /* ── 4. HEADER & TOOLBAR ──────────────────────────────────── */
+        html:not(.dark) body header.h-14 {
+            box-shadow: 0 1px 0 rgba(150, 150, 210, .2), 0 14px 28px -24px rgba(90, 80, 170, .4) !important;
+        }
+
+        header.h-14::after {
+            background: var(--au-ribbon) !important;
+            background-size: 220% 100% !important;
+            opacity: .75;
+        }
+
+        header.h-14::before {
+            background: linear-gradient(105deg, transparent 40%, rgba(150, 135, 230, .12) 50%, transparent 60%);
+            background-size: 300% 100%;
+            background-position: 150% 0;
+        }
+
+        @supports (background-clip: text) or (-webkit-background-clip: text) {
+            html:not(.dark) body header.h-14 :is(h1, h2) {
+                background-image: linear-gradient(90deg, #2a2f4a, #5a5fc7 85%) !important;
+            }
+
+            html.dark body header.h-14 :is(h1, h2) {
+                background-image: linear-gradient(90deg, #ffffff, #c9c4f5 85%) !important;
+            }
+        }
+
+        html:not(.dark) body header.h-14 button:not([class*="bg-brand-"]):not([class*="bg-emerald-"]):hover {
+            background-color: rgba(130, 120, 215, .12);
+            box-shadow: 0 0 0 1px rgba(130, 120, 215, .24);
+        }
+
+        html:is(.dark, :not(.dark)) body #itflowBoardToolbar,
+        html:is(.dark, :not(.dark)) body div[class*="bg-white/80"][class*="border-b"] {
+            background-color: var(--sns-toolbar-bg) !important;
+            backdrop-filter: blur(14px) saturate(1.3);
+            -webkit-backdrop-filter: blur(14px) saturate(1.3);
+        }
+
+        html:not(.dark) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) {
+            border-color: rgba(150, 150, 210, .22) !important;
+        }
+
+        html:not(.dark) body #searchInput {
+            border-width: 1px !important;
+        }
+
+        /* ── 5. KOLOM: tint lembut per kolom ──────────────────────── */
+        html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"] {
+            border-color: var(--sns-col-border) !important;
+        }
+
+        html:not(.dark) body main .grid>div[class*="rounded-2xl"] {
+            box-shadow: 0 12px 28px -20px rgba(90, 80, 170, .4), 0 1px 2px rgba(70, 70, 140, .08) !important;
+        }
+
+        html:not(.dark) body main .grid>div:has(> div > #col-todo) {
+            --col-accent: var(--au-todo);
+            background-color: rgba(214, 205, 248, .55) !important;
+        }
+
+        html:not(.dark) body main .grid>div:has(> div > #col-in_progress) {
+            --col-accent: var(--au-prog) !important;
+            background-color: rgba(190, 224, 246, .55) !important;
+        }
+
+        html:not(.dark) body main .grid>div:has(> div > #col-done) {
+            --col-accent: var(--au-done) !important;
+            background-color: rgba(190, 234, 220, .58) !important;
+        }
+
+        html.dark body main .grid>div:has(> div > #col-todo) {
+            --col-accent: var(--au-todo);
+            background-color: rgba(125, 105, 205, .16) !important;
+        }
+
+        html.dark body main .grid>div:has(> div > #col-in_progress) {
+            --col-accent: var(--au-prog) !important;
+            background-color: rgba(70, 150, 200, .16) !important;
+        }
+
+        html.dark body main .grid>div:has(> div > #col-done) {
+            --col-accent: var(--au-done) !important;
+            background-color: rgba(60, 170, 140, .16) !important;
+        }
+
+        /* garis atas kolom: tanpa glow neon */
+        html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"]::before {
+            box-shadow: 0 3px 10px color-mix(in srgb, var(--col-accent) 40%, transparent);
+            opacity: .85;
+        }
+
+        html:is(.dark, :not(.dark)) body main .grid>div:has(.sortable-ghost) {
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--col-accent) 40%, transparent), 0 20px 40px -24px var(--col-accent) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body div:has(> div > #col-todo) span.w-2\.5 {
+            background: var(--au-todo) !important;
+            box-shadow: 0 0 0 4px rgba(169, 155, 232, .22) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body div:has(> div > #col-in_progress) span.w-2\.5 {
+            background: var(--au-prog) !important;
+            box-shadow: 0 0 0 4px rgba(124, 196, 232, .22) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body div:has(> div > #col-done) span.w-2\.5 {
+            background: var(--au-done) !important;
+            box-shadow: 0 0 0 4px rgba(127, 209, 181, .22) !important;
+        }
+
+        div:has(> div > #col-in_progress) span.w-2\.5::after {
+            background: var(--au-prog);
+        }
+
+        html:is(.dark, :not(.dark)) body #count-todo {
+            background: rgba(169, 155, 232, .28) !important;
+            color: #4a3fa8 !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #count-in_progress {
+            background: rgba(124, 196, 232, .3) !important;
+            color: #1f6a8c !important;
+        }
+
+        html:is(.dark, :not(.dark)) body [id^="count-done"] {
+            background: rgba(127, 209, 181, .32) !important;
+            color: #1d6b55 !important;
+        }
+
+        html.dark body #count-todo {
+            color: #cfc8fa !important;
+        }
+
+        html.dark body #count-in_progress {
+            color: #a9dcf2 !important;
+        }
+
+        html.dark body [id^="count-done"] {
+            color: #a6e6d0 !important;
+        }
+
+        /* ── 6. KARTU ─────────────────────────────────────────────── */
+        .kanban-task-card::before {
+            background: linear-gradient(180deg, #8ad8c3, #8cc9ec 40%, #ab9ae8 75%, #ecaedd);
+            box-shadow: 0 0 8px rgba(150, 135, 230, .35);
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) {
+            background-color: var(--sns-card-bg) !important;
+            position: relative;
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]) {
+            border-color: var(--sns-card-border) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]):hover {
+            border-color: var(--sns-card-border-hover) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #col-todo .kanban-task-card {
+            background-image: linear-gradient(135deg, rgba(169, 155, 232, .12), transparent 50%) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #col-in_progress .kanban-task-card {
+            background-image: linear-gradient(135deg, rgba(124, 196, 232, .14), transparent 50%) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #col-done .kanban-task-card {
+            background-image: linear-gradient(135deg, rgba(127, 209, 181, .16), transparent 50%) !important;
+        }
+
+        .sortable-chosen .kanban-task-card {
+            box-shadow: 0 0 0 2px rgba(150, 135, 230, .5) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body .kanban-column .h-full[class*="bg-brand-500"] {
+            background-color: transparent !important;
+            background-image: linear-gradient(90deg, #7cc4e8, #a393e6) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body .kanban-column .h-full[class*="bg-emerald-500"] {
+            background-color: transparent !important;
+            background-image: linear-gradient(90deg, #7fd1b5, #7cc4e8) !important;
+        }
+
+        /* ── 7. TOMBOL & BADGE ────────────────────────────────────── */
+        html:is(.dark, :not(.dark)) body button.primary,
+        html:is(.dark, :not(.dark)) body button[class~="bg-brand-600"],
+        html:is(.dark, :not(.dark)) body :is(header, main) button.bg-brand-600 {
+            background-color: transparent !important;
+            background-image: var(--au-flow) !important;
+            color: #fff !important;
+            border-color: transparent !important;
+            box-shadow: 0 10px 20px -12px rgba(100, 90, 200, .6), inset 0 1px 0 rgba(255, 255, 255, .2) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body button.primary:hover,
+        html:is(.dark, :not(.dark)) body button[class~="bg-brand-600"]:hover {
+            filter: brightness(1.06);
+        }
+
+        html:is(.dark, :not(.dark)) body #btnExportExcel {
+            background-color: transparent !important;
+            background-image: linear-gradient(115deg, #2f9484, #3a8fae) !important;
+            box-shadow: 0 10px 18px -12px rgba(40, 140, 150, .6) !important;
+        }
+
+        html:not(.dark) body :is(#activeRolePill, #activeScopeBoardBadge) {
+            background: rgba(150, 135, 230, .16) !important;
+            color: #4a46b0 !important;
+            border-color: rgba(150, 135, 230, .32) !important;
+        }
+
+        html.dark body :is(#activeRolePill, #activeScopeBoardBadge) {
+            background: rgba(167, 160, 230, .16) !important;
+            color: #cfcaf7 !important;
+            border-color: rgba(167, 160, 230, .3) !important;
+        }
+
+        /* ── 8. PALET TEKS & PERMUKAAN (light): biru pekat → netral lembut ── */
+        html:not(.dark) body .text-slate-400 {
+            color: #8087a6;
+        }
+
+        html:not(.dark) body .text-slate-500 {
+            color: #666d8f;
+        }
+
+        html:not(.dark) body .text-slate-600 {
+            color: #4d5477;
+        }
+
+        html:not(.dark) body :is(.text-slate-700, .text-slate-800, .text-slate-900) {
+            color: var(--au-ink);
+        }
+
+        html:not(.dark) body :is(.text-brand-500, .text-brand-600, .text-brand-700) {
+            color: #5a5fc7;
+        }
+
+        html:not(.dark) body .bg-slate-50 {
+            background-color: #f5f6fc;
+        }
+
+        html:not(.dark) body :is(.bg-slate-100, .hover\:bg-slate-100:hover) {
+            background-color: #eceef8;
+        }
+
+        html:not(.dark) body .bg-brand-50 {
+            background-color: #e8eafb;
+        }
+
+        html:not(.dark) body [class*="border-slate-100"]:not([class*="border-l-"]) {
+            border-color: #e6e8f5;
+        }
+
+        html:not(.dark) body :is([class*="border-slate-200"], [class*="border-slate-300"]):not([class*="border-l-"]) {
+            border-color: #d4d8ec;
+        }
+
+        html:not(.dark) body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+            background-color: #f4f5fc;
+            border-color: #d4d8ec;
+            color: var(--au-ink);
+        }
+
+        html:not(.dark) body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus {
+            background-color: #fff;
+            border-color: #7b8fe0;
+            box-shadow: 0 0 0 4px rgba(130, 120, 215, .16);
+        }
+
+        html.dark body :is(.dark\:text-brand-300, .dark\:text-brand-400, .text-brand-500) {
+            color: #b8b4f0;
+        }
+
+        /* ── 9. FOKUS, SELEKSI, SCROLLBAR ─────────────────────────── */
+        ::selection {
+            background: #8a7fdc;
+            color: #fff;
+        }
+
+        html:is(.dark, :not(.dark)) body :focus-visible {
+            outline: 2px solid #8a85e0 !important;
+            outline-offset: 2px;
+        }
+
+        html:is(.dark, :not(.dark)) body .kanban-scroll::-webkit-scrollbar-thumb,
+        html:is(.dark, :not(.dark)) body #appSidebar ::-webkit-scrollbar-thumb {
+            background: rgba(140, 125, 225, .32);
+        }
+
+        /* ── 10. LOGIN (hanya ada di prototype) ───────────────────── */
+        #loginScreen {
+            background: transparent !important;
+        }
+
+        html:not(.dark) #loginScreen>div {
+            background: rgba(255, 255, 255, .72) !important;
+            border: 1px solid rgba(255, 255, 255, .9) !important;
+            backdrop-filter: blur(22px) saturate(1.4);
+            -webkit-backdrop-filter: blur(22px) saturate(1.4);
+            box-shadow: 0 30px 70px -34px rgba(90, 80, 170, .4) !important;
+        }
+
+        html.dark #loginScreen>div {
+            background: rgba(16, 22, 46, .66) !important;
+            border-color: rgba(255, 255, 255, .08) !important;
+            backdrop-filter: blur(22px) saturate(1.4);
+            -webkit-backdrop-filter: blur(22px) saturate(1.4);
+        }
+
+        [class*="from-brand-600"][class*="to-indigo-600"] {
+            background-image: linear-gradient(135deg, #3fa797, #7b68cf) !important;
+        }
+
+        /* ── 11. HEMAT GERAK ──────────────────────────────────────── */
+        @media (prefers-reduced-motion: reduce) {
+
+            html::after,
+            body::before {
+                animation: none !important;
+            }
+        }
+
+        /* ═══════════════════════════════════════════════════════════════
+   12. SOLID & PROFESIONAL
+   Latar tetap aurora lembut, tetapi semua yang dibaca/diklik
+   (header, toolbar, kolom, kartu, modal, form, teks) dibuat solid,
+   berborder jelas, dan berkontras tinggi supaya tegas dan nyaman.
+═══════════════════════════════════════════════════════════════ */
+
+        /* ── 12.1 Token: permukaan solid ──────────────────────────── */
+        html:not(.dark) {
+            --au-ink: #161a38;
+            --sns-sidebar-text: #2c3360;
+            --sns-header-bg: rgba(255, 255, 255, .93);
+            --sns-header-border: #cfd4ea;
+            --sns-toolbar-bg: rgba(255, 255, 255, .88);
+            --sns-toolbar-border: #d0d5ea;
+            --sns-card-bg: #ffffff;
+            --sns-card-border: #c9cfe8;
+            --sns-card-border-hover: #8b7be0;
+            --sns-card-shadow: 0 1px 2px rgba(30, 35, 90, .10), 0 6px 14px -8px rgba(60, 60, 150, .32);
+            --sns-card-shadow-hover: 0 16px 28px -14px rgba(90, 80, 200, .5), 0 2px 6px rgba(30, 35, 90, .12);
+            --sns-col-title: #161a38;
+            --sns-modal-bg: #ffffff;
+            --sns-modal-header-bg: #eef0fb;
+            --sns-modal-border: #c9cfe8;
+        }
+
+        html.dark {
+            --sns-sidebar-text: #c2c9e8;
+            --sns-header-bg: rgba(12, 17, 36, .94);
+            --sns-header-border: #2a3358;
+            --sns-toolbar-bg: rgba(12, 17, 36, .86);
+            --sns-card-bg: #1b2344;
+            --sns-card-border: #2f3965;
+            --sns-card-border-hover: #a7a0e6;
+            --sns-card-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 14px -8px rgba(0, 0, 0, .6);
+            --sns-card-shadow-hover: 0 16px 30px -14px rgba(0, 0, 0, .75), 0 0 0 1px rgba(167, 160, 230, .45);
+            --sns-col-title: #eef1ff;
+            --sns-modal-bg: #141b38;
+            --sns-modal-header-bg: #1b2344;
+            --sns-modal-border: #323d6c;
+        }
+
+        /* ── 12.2 Tipografi: lebih tebal & kontras ─────────────────── */
+        html:is(.dark, :not(.dark)) body {
+            font-weight: 500;
+            text-rendering: optimizeLegibility;
+        }
+
+        html:not(.dark) body .text-slate-400 {
+            color: #6b7396;
+        }
+
+        html:not(.dark) body .text-slate-500 {
+            color: #565e82;
+        }
+
+        html:not(.dark) body .text-slate-600 {
+            color: #3e4568;
+        }
+
+        html:not(.dark) body :is(.text-slate-700, .text-slate-800, .text-slate-900) {
+            color: var(--au-ink);
+        }
+
+        html:not(.dark) body :is(input, textarea)::placeholder {
+            color: #7a82a6;
+        }
+
+        html.dark body :is(.text-slate-400, .dark\:text-slate-400) {
+            color: #a9b1d4;
+        }
+
+        html.dark body .text-slate-500 {
+            color: #98a1c8;
+        }
+
+        html.dark body :is(.dark\:text-slate-300, .text-slate-300) {
+            color: #d3d9f3;
+        }
+
+        html.dark body :is(.dark\:text-slate-200, .dark\:text-slate-100, .text-slate-100) {
+            color: #f1f4ff;
+        }
+
+        /* ── 12.3 Header & toolbar: solid, garis tegas ─────────────── */
+        html:is(.dark, :not(.dark)) body header.h-14 {
+            background-color: var(--sns-header-bg) !important;
+            border-bottom: 1px solid var(--sns-header-border) !important;
+        }
+
+        @supports (background-clip: text) or (-webkit-background-clip: text) {
+
+            html:is(.dark, :not(.dark)) body header.h-14 :is(h1, h2) {
+                background: none !important;
+                -webkit-text-fill-color: currentColor !important;
+                color: var(--au-ink) !important;
+                font-weight: 700;
+                font-size: 1.0625rem;
+                letter-spacing: -.01em;
+            }
+
+            html.dark body header.h-14 :is(h1, h2) {
+                color: #f4f6ff !important;
+            }
+        }
+
+        html:is(.dark, :not(.dark)) body #itflowBoardToolbar,
+        html:is(.dark, :not(.dark)) body div[class*="bg-white/80"][class*="border-b"] {
+            background-color: var(--sns-toolbar-bg) !important;
+            border-bottom: 1px solid var(--sns-toolbar-border) !important;
+        }
+
+        html:not(.dark) body #searchInput {
+            background-color: #fff !important;
+            border: 1.5px solid #c3c9e4 !important;
+            color: var(--au-ink) !important;
+            font-weight: 600;
+        }
+
+        html.dark body #searchInput {
+            background-color: #0f1630 !important;
+            border: 1.5px solid #33406e !important;
+            color: #f1f4ff !important;
+            font-weight: 600;
+        }
+
+        html:not(.dark) body div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"] {
+            background: #e4e7f6 !important;
+            border: 1px solid #cfd4ea !important;
+        }
+
+        html.dark body div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"] {
+            background: #141b38 !important;
+            border: 1px solid #2a3358 !important;
+        }
+
+        html:not(.dark) body .time-filter-btn {
+            color: #3e4568;
+            font-weight: 600;
+        }
+
+        html:not(.dark) body .time-filter-btn[class~="bg-white"] {
+            background: #fff !important;
+            color: var(--au-ink) !important;
+            font-weight: 700;
+            box-shadow: 0 1px 3px rgba(30, 35, 90, .2), inset 0 0 0 1px #c3c9e4 !important;
+        }
+
+        html.dark body .time-filter-btn[class~="bg-white"] {
+            background: #2a3466 !important;
+            color: #fff !important;
+            font-weight: 700;
+            box-shadow: inset 0 0 0 1px #4a5694 !important;
+        }
+
+        /* ── 12.4 Sidebar: item tegas ──────────────────────────────── */
+        html:not(.dark) body #appSidebar {
+            border-right: 1px solid #c3c9e4 !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #navAllBoardsBtn,
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"] {
+            font-weight: 700 !important;
+            border: 1px solid transparent !important;
+        }
+
+        html:not(.dark) body #navAllBoardsBtn:hover,
+        html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):hover {
+            background-color: #fff !important;
+            border-color: #cfd4ea !important;
+        }
+
+        html:not(.dark) body #appSidebar [class*="text-\[10px\]"][class*="uppercase"],
+        html:not(.dark) body #appSidebar .block.text-\[10px\] {
+            color: #4c5580 !important;
+            font-weight: 700 !important;
+        }
+
+        /* ── 12.5 Kolom: panel tint pekat + header berpita ─────────── */
+        html:not(.dark) body main .grid>div:has(> div > #col-todo) {
+            background-color: rgba(222, 214, 250, .84) !important;
+        }
+
+        html:not(.dark) body main .grid>div:has(> div > #col-in_progress) {
+            background-color: rgba(200, 230, 248, .84) !important;
+        }
+
+        html:not(.dark) body main .grid>div:has(> div > #col-done) {
+            background-color: rgba(200, 238, 226, .86) !important;
+        }
+
+        html.dark body main .grid>div:has(> div > #col-todo) {
+            background-color: rgba(125, 105, 205, .2) !important;
+        }
+
+        html.dark body main .grid>div:has(> div > #col-in_progress) {
+            background-color: rgba(70, 150, 200, .2) !important;
+        }
+
+        html.dark body main .grid>div:has(> div > #col-done) {
+            background-color: rgba(60, 170, 140, .2) !important;
+        }
+
+        html:not(.dark) body main .grid>div:has(> div > .kanban-column) {
+            border: 1px solid color-mix(in srgb, var(--col-accent) 55%, #ffffff) !important;
+        }
+
+        html.dark body main .grid>div:has(> div > .kanban-column) {
+            border: 1px solid color-mix(in srgb, var(--col-accent) 38%, #0c1020) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"]>div:first-child {
+            background: color-mix(in srgb, var(--col-accent) 24%, transparent) !important;
+            border-bottom: 1px solid color-mix(in srgb, var(--col-accent) 50%, transparent) !important;
+            padding-top: .7rem;
+            padding-bottom: .7rem;
+        }
+
+        html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"] h2,
+        html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"]:hover h2 {
+            text-transform: none !important;
+            letter-spacing: 0 !important;
+            font-size: 14px !important;
+            font-weight: 700 !important;
+            color: var(--au-ink) !important;
+        }
+
+        html.dark body main .grid>div[class*="rounded-2xl"] h2,
+        html.dark body main .grid>div[class*="rounded-2xl"]:hover h2 {
+            color: #f1f4ff !important;
+        }
+
+        /* hitungan = pil solid, teks putih */
+        html:is(.dark, :not(.dark)) body #count-todo,
+        html:is(.dark, :not(.dark)) body #count-in_progress,
+        html:is(.dark, :not(.dark)) body [id^="count-done"] {
+            color: #fff !important;
+            font-weight: 700 !important;
+            min-width: 24px;
+            text-align: center;
+        }
+
+        html:is(.dark, :not(.dark)) body #count-todo {
+            background: #6f5ed0 !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #count-in_progress {
+            background: #2282b3 !important;
+        }
+
+        html:is(.dark, :not(.dark)) body [id^="count-done"] {
+            background: #238a68 !important;
+        }
+
+        /* tombol + kolom: kotak solid, terisi warna kolom saat hover */
+        html:not(.dark) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] {
+            background: #fff !important;
+            border: 1px solid color-mix(in srgb, var(--col-accent) 65%, #ffffff) !important;
+            color: var(--au-ink) !important;
+        }
+
+        html.dark body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] {
+            background: #222b52 !important;
+            border: 1px solid color-mix(in srgb, var(--col-accent) 50%, #222b52) !important;
+            color: #eef1ff !important;
+        }
+
+        html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] {
+            width: 30px;
+            height: 30px;
+            padding: 0 !important;
+            display: inline-grid;
+            place-items: center;
+            border-radius: 10px !important;
+            transition: background-color .15s, color .15s, transform .15s !important;
+        }
+
+        html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"]:hover {
+            background: var(--col-accent) !important;
+            color: #fff !important;
+            transform: translateY(-1px);
+        }
+
+        html:is(.dark, :not(.dark)) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] svg {
+            color: inherit !important;
+        }
+
+        /* ── 12.6 Kartu: solid, border jelas, strip status di kiri ─── */
+        #col-todo {
+            --stripe: #8b7be0;
+        }
+
+        #col-in_progress {
+            --stripe: #3fa3da;
+        }
+
+        #col-done {
+            --stripe: #3bb08b;
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) {
+            border-radius: 14px !important;
+            background-color: var(--sns-card-bg) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]) {
+            border-width: 1px !important;
+            border-color: var(--sns-card-border) !important;
+            box-shadow: var(--sns-card-shadow);
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]):hover {
+            border-color: var(--sns-card-border-hover) !important;
+            box-shadow: var(--sns-card-shadow-hover) !important;
+        }
+
+        /* strip status permanen (blade: ::before, prototype: inset shadow) */
+        .kanban-task-card::before {
+            opacity: 1 !important;
+            transform: none !important;
+            top: 0 !important;
+            bottom: 0 !important;
+            left: 0 !important;
+            width: 5px !important;
+            border-radius: 14px 0 0 14px !important;
+            box-shadow: none !important;
+            background: var(--stripe, #8b7be0) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body .kanban-column>[data-id]:not(.kanban-task-card):not([class*="border-rose"]) {
+            box-shadow: inset 5px 0 0 var(--stripe, #8b7be0), var(--sns-card-shadow) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) h3 {
+            color: var(--au-ink) !important;
+            font-weight: 700 !important;
+            font-size: 13.5px !important;
+            line-height: 1.4 !important;
+        }
+
+        html.dark body :is(.kanban-task-card, .kanban-column>[data-id]) h3 {
+            color: #f4f6ff !important;
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) .font-mono {
+            font-weight: 700;
+        }
+
+        html:not(.dark) body :is(.kanban-task-card, .kanban-column>[data-id]) [class*="border-t"] {
+            border-color: #dde0f1 !important;
+        }
+
+        html.dark body :is(.kanban-task-card, .kanban-column>[data-id]) [class*="border-t"] {
+            border-color: #2a3358 !important;
+        }
+
+        /* progres sub-task lebih tebal & jelas */
+        html:not(.dark) body .kanban-column .h-1\.5 {
+            height: 6px;
+            background-color: #e1e4f4;
+        }
+
+        html.dark body .kanban-column .h-1\.5 {
+            height: 6px;
+            background-color: #26305a;
+        }
+
+        /* ── 12.7 Modal & form: panel solid, pita aurora di atas ───── */
+        html:is(.dark, :not(.dark)) body dialog.board-modal[open],
+        html:is(.dark, :not(.dark)) body [class*="shadow-2xl"][class*="rounded-2xl"] {
+            border: 1px solid var(--sns-modal-border) !important;
+            border-radius: 16px !important;
+            background: linear-gradient(90deg, #4fc2a6, #5aa9e6, #8b7be0, #d986c8) top left / 100% 4px no-repeat, var(--sns-modal-bg) !important;
+            box-shadow: 0 30px 70px -20px rgba(40, 40, 120, .5), 0 2px 8px rgba(0, 0, 0, .1) !important;
+        }
+
+        html:not(.dark) body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+            background-color: #fff;
+            border: 1.5px solid #c3c9e4;
+            border-radius: 10px;
+        }
+
+        html.dark body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+            border: 1.5px solid #33406e;
+            border-radius: 10px;
+        }
+
+        html:not(.dark) body dialog.board-modal footer button:not(.primary) {
+            background: #fff !important;
+            border: 1.5px solid #c3c9e4 !important;
+            color: var(--au-ink) !important;
+            font-weight: 600;
+        }
+
+        html:not(.dark) body dialog.board-modal footer button:not(.primary):hover {
+            background: #f1f2fb !important;
+        }
+
+        html.dark body dialog.board-modal footer button:not(.primary) {
+            background: #1b2344 !important;
+            border: 1.5px solid #323d6c !important;
+            color: #eef1ff !important;
+            font-weight: 600;
+        }
+
+        html.dark body dialog.board-modal footer button:not(.primary):hover {
+            background: #26305a !important;
+        }
+
+        /* ── 12.8 Badge ────────────────────────────────────────────── */
+        html:is(.dark, :not(.dark)) body :is(#activeRolePill, #activeScopeBoardBadge) {
+            font-weight: 700 !important;
+        }
+
+        /* Popup Board: one visual language for native dialogs and workspace overlays. */
+        html body :is(dialog.board-modal, #detailModal > div, #newBoardModal > div, #exportModal > div) {
+            border: 1px solid var(--sns-modal-border) !important;
+            border-radius: 18px !important;
+            background: linear-gradient(90deg, #4fc2a6, #5aa9e6, #8b7be0, #d986c8) top left / 100% 4px no-repeat, var(--sns-modal-bg) !important;
+            color: var(--sns-sidebar-text);
+            box-shadow: 0 28px 68px -20px rgba(22, 37, 92, .42), 0 2px 12px rgba(22, 37, 92, .12) !important;
+        }
+
+        html.dark body :is(dialog.board-modal, #detailModal > div, #newBoardModal > div, #exportModal > div) {
+            color: #e2e8f0;
+            box-shadow: 0 28px 72px -18px rgba(0, 0, 0, .75), 0 0 0 1px rgba(148, 163, 184, .06) !important;
+        }
+
+        html body dialog.board-modal>header,
+        html body :is(#detailModal, #newBoardModal, #exportModal)>div>div:first-child[class*="border-b"] {
+            background-color: var(--sns-modal-header-bg) !important;
+            border-bottom-color: var(--sns-modal-border) !important;
+        }
+
+        html body dialog.board-modal>header {
+            padding: 18px 22px;
+        }
+
+        html body dialog.board-modal>header h2 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: -.02em;
+        }
+
+        html body dialog.board-modal>header button {
+            display: grid;
+            place-items: center;
+            width: 32px;
+            height: 32px;
+            padding: 0;
+            border: 1px solid var(--sns-modal-border);
+            border-radius: 9px;
+            background: var(--sns-modal-bg);
+            color: inherit;
+            font-size: 21px;
+            line-height: 1;
+            transition: background-color .15s ease, transform .15s ease;
+        }
+
+        html body dialog.board-modal>header button:hover {
+            background: var(--sns-sidebar-hover);
+            transform: rotate(90deg);
+        }
+
+        html body .board-confirm .confirm-body {
+            gap: 14px;
+            padding: 22px;
+            font-size: 13px;
+            line-height: 1.6;
+        }
+
+        html body .board-confirm .confirm-body p {
+            margin: 0;
+        }
+
+        html body .board-confirm .confirm-body strong {
+            color: var(--sns-sidebar-active);
+            overflow-wrap: anywhere;
+        }
+
+        html body .board-confirm .confirm-impact {
+            padding: 12px 14px;
+            border: 1px solid rgba(225, 29, 72, .19);
+            border-radius: 10px;
+        }
+
+        html body .board-confirm .confirm-actions {
+            padding: 15px 22px;
+            background: var(--sns-modal-header-bg);
+            border-top-color: var(--sns-modal-border);
+        }
+
+        html body .board-confirm .confirm-actions button {
+            min-height: 38px;
+            padding: 8px 15px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        html body .board-confirm .confirm-actions button:not(.danger):hover {
+            background: var(--sns-sidebar-hover);
+            border-color: var(--sns-input-focus-border);
+        }
+
+        html body .board-confirm .confirm-actions .danger {
+            background: linear-gradient(180deg, #e11d48, #be123c) !important;
+            border-color: #be123c !important;
+            color: #fff !important;
+        }
+
+        html body .board-confirm .confirm-actions .danger:hover:not(:disabled) {
+            background: #9f1239 !important;
+        }
+
+        html body dialog.board-modal::backdrop {
+            background: var(--sns-backdrop);
+            backdrop-filter: blur(6px);
+        }
+
+        html body :is(#detailModal, #newBoardModal, #exportModal) {
+            backdrop-filter: blur(6px);
+        }
+
+        html body :is(#detailModal:not(.hidden) > div, #newBoardModal:not(.hidden) > div, #exportModal:not(.hidden) > div) {
+            animation: sns-popup-enter .2s cubic-bezier(.2, .8, .2, 1) both;
+        }
+
+        @keyframes sns-popup-enter {
+            from {
+                opacity: 0;
+                transform: translateY(8px) scale(.97);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            html body :is(#detailModal:not(.hidden) > div, #newBoardModal:not(.hidden) > div, #exportModal:not(.hidden) > div) {
+                animation: none !important;
+            }
+
+            html body dialog.board-modal>header button {
+                transition: none;
+            }
+        }
+
+        /* SweetAlert results, scoped separately from the Board dialogs. */
+        .swal2-popup.sns-swal-popup {
+            --sns-alert-accent: #3d55c9;
+            box-sizing: border-box;
+            width: min(380px, calc(100vw - 32px));
+            padding: 26px 25px 30px;
+            border: 1px solid var(--sns-modal-border);
+            border-radius: 18px;
+            background: linear-gradient(90deg, #4fc2a6, #5aa9e6, #8b7be0, #d986c8) top left / 100% 4px no-repeat, var(--sns-modal-bg);
+            color: #16255c;
+            box-shadow: 0 28px 70px -24px rgba(22, 37, 92, .45), 0 4px 18px rgba(22, 37, 92, .12);
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+        html.dark .swal2-popup.sns-swal-popup {
+            color: #e2e8f0;
+            box-shadow: 0 28px 70px -20px rgba(0, 0, 0, .7);
+        }
+
+        .sns-swal-popup.swal2-icon-success {
+            --sns-alert-accent: #059669;
+        }
+
+        .sns-swal-popup.swal2-icon-error {
+            --sns-alert-accent: #e11d48;
+        }
+
+        .sns-swal-popup.swal2-icon-warning {
+            --sns-alert-accent: #d97706;
+        }
+
+        .sns-swal-popup .swal2-icon {
+            margin: 7px auto 15px;
+            transform: scale(.82);
+        }
+
+        .sns-swal-popup .swal2-icon:has(.sns-swal-symbol) {
+            width: 68px;
+            height: 68px;
+            margin: 3px auto 17px;
+            transform: none;
+            border: 1px solid rgba(5, 150, 105, .2);
+            background: #ecfdf5;
+            color: #059669;
+            box-shadow: 0 9px 22px rgba(5, 150, 105, .12);
+            animation: sns-swal-icon-in .38s cubic-bezier(.2, .8, .2, 1.2) both;
+        }
+
+        .sns-swal-popup .sns-swal-icon-wrap {
+            position: relative;
+            display: grid;
+            place-items: center;
+            width: 68px;
+            height: 68px;
+        }
+
+        .sns-swal-popup .sns-swal-spinner {
+            position: absolute;
+            inset: -6px;
+            width: 80px;
+            height: 80px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            opacity: .8;
+            transform-origin: center;
+            animation: sns-swal-spin 1s linear infinite !important;
+        }
+
+        .sns-swal-popup .swal2-icon:has(.sns-swal-trash) {
+            border-color: rgba(225, 29, 72, .2);
+            background: #fff1f2;
+            color: #e11d48;
+            box-shadow: 0 9px 22px rgba(225, 29, 72, .12);
+        }
+
+        html.dark .sns-swal-popup .swal2-icon:has(.sns-swal-symbol) {
+            background: #052e29;
+            color: #6ee7b7;
+        }
+
+        html.dark .sns-swal-popup .swal2-icon:has(.sns-swal-trash) {
+            background: #4c0519;
+            color: #fda4af;
+        }
+
+        .sns-swal-popup .sns-swal-symbol {
+            width: 34px;
+            height: 34px;
+            stroke: currentColor;
+            stroke-width: 2.1;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            fill: none;
+        }
+
+        .sns-swal-popup .sns-swal-symbol:not(.sns-swal-trash) path {
+            stroke-dasharray: 18;
+            stroke-dashoffset: 18;
+            animation: sns-swal-check .4s ease-out .23s forwards;
+        }
+
+        .sns-swal-popup .sns-swal-trash {
+            animation: sns-swal-trash-in .42s ease-out .15s both;
+        }
+
+        html body .board-confirm .confirm-actions button.is-busy {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        html body .board-confirm .confirm-actions button.is-busy::before {
+            content: '';
+            width: 14px;
+            height: 14px;
+            flex: none;
+            border: 2px solid rgba(255, 255, 255, .45);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: sns-swal-spin .7s linear infinite;
+        }
+
+        .sns-swal-popup .sns-swal-title {
+            padding: 0;
+            font-size: 19px;
+            font-weight: 800;
+            letter-spacing: -.03em;
+            line-height: 1.3;
+            color: inherit;
+        }
+
+        .sns-swal-popup .sns-swal-message {
+            margin: 9px 0 0;
+            padding: 0;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #52628b;
+            overflow-wrap: anywhere;
+        }
+
+        html.dark .sns-swal-popup .sns-swal-message {
+            color: #aebcda;
+        }
+
+        .sns-swal-popup.swal2-show {
+            animation: sns-swal-in .2s cubic-bezier(.2, .8, .2, 1) both;
+        }
+
+        .sns-swal-popup.swal2-hide {
+            animation: sns-swal-out .15s ease-in both;
+        }
+
+        @keyframes sns-swal-in {
+            from {
+                opacity: 0;
+                transform: translateY(10px) scale(.96);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @keyframes sns-swal-out {
+            to {
+                opacity: 0;
+                transform: translateY(6px) scale(.98);
+            }
+        }
+
+        @keyframes sns-swal-spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        @keyframes sns-swal-icon-in {
+            from {
+                opacity: 0;
+                transform: scale(.65);
+            }
+
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        @keyframes sns-swal-check {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        @keyframes sns-swal-trash-in {
+            from {
+                opacity: 0;
+                transform: translateY(-6px) rotate(-12deg);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0) rotate(0);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            /* .sns-swal-spinner sengaja TIDAK dimatikan di sini: ring 3 detik ini tetap berputar. */
+            .sns-swal-popup.swal2-show,
+            .sns-swal-popup.swal2-hide {
+                animation: none !important;
+            }
+
+            .sns-swal-popup .swal2-icon:has(.sns-swal-symbol),
+            .sns-swal-popup .sns-swal-symbol,
+            .sns-swal-popup .sns-swal-symbol path,
+            html body .board-confirm .confirm-actions button.is-busy::before {
+                animation: none !important;
+            }
+
+            .sns-swal-popup .sns-swal-symbol:not(.sns-swal-trash) path {
+                stroke-dashoffset: 0;
+            }
+        }
+
+
+        /* ═══════════════════════════════════════════════════════════════
+   13. TOOLBAR AURORA — pita gradien lembut di area filter/search,
+   grup filter berupa kaca putih agar menonjol, pilihan aktif = gradien.
+═══════════════════════════════════════════════════════════════ */
+        html:is(.dark, :not(.dark)) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) {
+            position: relative;
+        }
+
+        html:not(.dark) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) {
+            background-color: rgba(255, 255, 255, .6) !important;
+            background-image: linear-gradient(100deg,
+                    rgba(138, 216, 195, .5) 0%,
+                    rgba(140, 201, 236, .44) 34%,
+                    rgba(171, 154, 232, .5) 68%,
+                    rgba(236, 174, 221, .44) 100%) !important;
+        }
+
+        html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) {
+            background-color: rgba(12, 17, 36, .8) !important;
+            background-image: linear-gradient(100deg,
+                    rgba(60, 170, 150, .28) 0%,
+                    rgba(70, 150, 210, .24) 34%,
+                    rgba(110, 90, 210, .3) 68%,
+                    rgba(190, 100, 190, .24) 100%) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"])::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: -1px;
+            height: 2px;
+            background: var(--au-ribbon);
+            opacity: .8;
+            pointer-events: none;
+        }
+
+        /* grup filter: kaca putih di atas gradien */
+        html:not(.dark) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) :is(div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"], #boardProgressSummary) {
+            background: rgba(255, 255, 255, .8) !important;
+            border: 1px solid rgba(255, 255, 255, .95) !important;
+            box-shadow: 0 1px 2px rgba(60, 60, 140, .1), 0 8px 16px -12px rgba(90, 80, 170, .4) !important;
+        }
+
+        html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) :is(div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"], #boardProgressSummary) {
+            background: rgba(20, 27, 56, .72) !important;
+            border: 1px solid rgba(255, 255, 255, .1) !important;
+            box-shadow: 0 8px 16px -12px rgba(0, 0, 0, .6) !important;
+        }
+
+        /* pilihan aktif (waktu, kategori, level) = gradien aurora */
+        html:is(.dark, :not(.dark)) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) button[class~="bg-white"]:is(.time-filter-btn, .cat-filter-btn, [onclick^="setPriorityFilter"]) {
+            background-color: transparent !important;
+            background-image: var(--au-flow) !important;
+            color: #fff !important;
+            font-weight: 700 !important;
+            box-shadow: 0 6px 14px -8px rgba(100, 90, 200, .65), inset 0 1px 0 rgba(255, 255, 255, .22) !important;
+        }
+
+        /* tombol putih lain di toolbar (My Tasks, urutan) */
+        html:not(.dark) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) button[class~="bg-white"]:not(.time-filter-btn):not(.cat-filter-btn):not([onclick^="setPriorityFilter"]) {
+            background: rgba(255, 255, 255, .85) !important;
+            border-color: rgba(255, 255, 255, .95) !important;
+            color: var(--au-ink) !important;
+            box-shadow: 0 1px 2px rgba(60, 60, 140, .1), 0 8px 14px -10px rgba(90, 80, 170, .4) !important;
+        }
+
+        html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) button[class~="bg-white"]:not(.time-filter-btn):not(.cat-filter-btn):not([onclick^="setPriorityFilter"]) {
+            background: rgba(20, 27, 56, .75) !important;
+            border-color: rgba(255, 255, 255, .12) !important;
+            color: #eef1ff !important;
+        }
     </style>
 
     <style id="sns-aurora-casual">
-/* ═══════════════════════════════════════════════════════════════
+        /* ═══════════════════════════════════════════════════════════════
    SNS AURORA CASUAL — layer paling akhir (menggantikan "calm").
    Gradien aurora yang terlihat tapi tidak neon: warna menengah, gerak pelan.
    Navbar: panel kaca bertint, penanda scope, chip kontrol, garis aksen.
@@ -3644,302 +4476,543 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
    Hapus blok <style id="sns-aurora-casual"> untuk kembali ke versi sebelumnya.
 ═══════════════════════════════════════════════════════════════ */
 
-/* ── 1. TOKEN ─────────────────────────────────────────────── */
-:root {
-    --au-flow: linear-gradient(115deg, #1fa08e 0%, #3f78de 46%, #7a5fe0 76%, #c05cb8 100%);
-    --au-ribbon: linear-gradient(90deg, #5fcfb3, #6fb3ee, #9a86ee, #e290cd, #5fcfb3);
-    --au-todo: #8f78f0;
-    --au-prog: #45aef0;
-    --au-done: #35c79a;
-}
+        /* ── 1. TOKEN ─────────────────────────────────────────────── */
+        :root {
+            --au-flow: linear-gradient(115deg, #1fa08e 0%, #3f78de 46%, #7a5fe0 76%, #c05cb8 100%);
+            --au-ribbon: linear-gradient(90deg, #5fcfb3, #6fb3ee, #9a86ee, #e290cd, #5fcfb3);
+            --au-todo: #8f78f0;
+            --au-prog: #45aef0;
+            --au-done: #35c79a;
+        }
 
-html:not(.dark) body {
-    --sol-bg: #ffffff; --sol-border: #c8cfe8; --sol-text: #1f2552;
-    --nv-bg: rgba(255, 255, 255, .88);
-    --nv-tint-a: rgba(105, 205, 182, .60);
-    --nv-tint-b: rgba(150, 130, 240, .56);
-    --nv-line: rgba(140, 150, 205, .38);
-    --nv-shadow: rgba(80, 80, 170, .45);
-    --nv-chip: #ffffff;
-    --nv-chip-hover: #f1f3fd;
-    --nv-chip-line: #cfd5ec;
-    --nv-accent: #6a5fd0;
-}
+        html:not(.dark) body {
+            --sol-bg: #ffffff;
+            --sol-border: #c8cfe8;
+            --sol-text: #1f2552;
+            --nv-bg: rgba(255, 255, 255, .88);
+            --nv-tint-a: rgba(105, 205, 182, .60);
+            --nv-tint-b: rgba(150, 130, 240, .56);
+            --nv-line: rgba(140, 150, 205, .38);
+            --nv-shadow: rgba(80, 80, 170, .45);
+            --nv-chip: #ffffff;
+            --nv-chip-hover: #f1f3fd;
+            --nv-chip-line: #cfd5ec;
+            --nv-accent: #6a5fd0;
+        }
 
-html.dark body {
-    --sol-bg: #1a2240; --sol-border: #2f3a6a; --sol-text: #e6e9fb;
-    --nv-bg: rgba(16, 21, 41, .9);
-    --nv-tint-a: rgba(55, 175, 150, .36);
-    --nv-tint-b: rgba(120, 98, 225, .42);
-    --nv-line: rgba(255, 255, 255, .09);
-    --nv-shadow: rgba(0, 0, 0, .7);
-    --nv-chip: rgba(255, 255, 255, .05);
-    --nv-chip-hover: rgba(255, 255, 255, .1);
-    --nv-chip-line: rgba(255, 255, 255, .12);
-    --nv-accent: #b4a9f0;
-}
+        html.dark body {
+            --sol-bg: #1a2240;
+            --sol-border: #2f3a6a;
+            --sol-text: #e6e9fb;
+            --nv-bg: rgba(16, 21, 41, .9);
+            --nv-tint-a: rgba(55, 175, 150, .36);
+            --nv-tint-b: rgba(120, 98, 225, .42);
+            --nv-line: rgba(255, 255, 255, .09);
+            --nv-shadow: rgba(0, 0, 0, .7);
+            --nv-chip: rgba(255, 255, 255, .05);
+            --nv-chip-hover: rgba(255, 255, 255, .1);
+            --nv-chip-line: rgba(255, 255, 255, .12);
+            --nv-accent: #b4a9f0;
+        }
 
-/* ── 2. LATAR: kabut lembut, redup, hampir diam ────────────── */
-html:not(.dark) body {
-    background-color: #eef1f8 !important;
-    background-image: linear-gradient(160deg, #d3f0e6 0%, #dce3fb 50%, #eddaf9 100%) !important;
-}
+        /* ── 2. LATAR: kabut lembut, redup, hampir diam ────────────── */
+        html:not(.dark) body {
+            background-color: #eef1f8 !important;
+            background-image: linear-gradient(160deg, #d3f0e6 0%, #dce3fb 50%, #eddaf9 100%) !important;
+        }
 
-html.dark body {
-    background-color: #0d1222 !important;
-    background-image: linear-gradient(160deg, #08151c 0%, #0c102e 50%, #170d2c 100%) !important;
-}
+        html.dark body {
+            background-color: #0d1222 !important;
+            background-image: linear-gradient(160deg, #08151c 0%, #0c102e 50%, #170d2c 100%) !important;
+        }
 
-html:not(.dark) body::before {
-    inset: -20%;
-    background:
-        radial-gradient(40% 38% at 10% 12%, rgba(95, 205, 175, .70), transparent 72%),
-        radial-gradient(38% 38% at 90% 10%, rgba(140, 120, 238, .64), transparent 72%),
-        radial-gradient(42% 40% at 74% 94%, rgba(95, 185, 242, .62), transparent 72%),
-        radial-gradient(34% 34% at 6% 90%, rgba(236, 140, 202, .46), transparent 72%) !important;
-    animation: cm-drift 34s ease-in-out infinite alternate !important;
-}
+        html:not(.dark) body::before {
+            inset: -20%;
+            background:
+                radial-gradient(40% 38% at 10% 12%, rgba(95, 205, 175, .70), transparent 72%),
+                radial-gradient(38% 38% at 90% 10%, rgba(140, 120, 238, .64), transparent 72%),
+                radial-gradient(42% 40% at 74% 94%, rgba(95, 185, 242, .62), transparent 72%),
+                radial-gradient(34% 34% at 6% 90%, rgba(236, 140, 202, .46), transparent 72%) !important;
+            animation: cm-drift 34s ease-in-out infinite alternate !important;
+        }
 
-html.dark body::before {
-    inset: -20%;
-    background:
-        radial-gradient(40% 38% at 10% 12%, rgba(45, 175, 150, .44), transparent 72%),
-        radial-gradient(38% 38% at 90% 10%, rgba(110, 88, 220, .50), transparent 72%),
-        radial-gradient(42% 40% at 74% 94%, rgba(55, 140, 210, .42), transparent 72%),
-        radial-gradient(34% 34% at 6% 90%, rgba(185, 85, 185, .34), transparent 72%) !important;
-}
+        html.dark body::before {
+            inset: -20%;
+            background:
+                radial-gradient(40% 38% at 10% 12%, rgba(45, 175, 150, .44), transparent 72%),
+                radial-gradient(38% 38% at 90% 10%, rgba(110, 88, 220, .50), transparent 72%),
+                radial-gradient(42% 40% at 74% 94%, rgba(55, 140, 210, .42), transparent 72%),
+                radial-gradient(34% 34% at 6% 90%, rgba(185, 85, 185, .34), transparent 72%) !important;
+        }
 
-@keyframes cm-drift {
-    from { transform: translate3d(-1.5%, -1%, 0) scale(1); }
-    to   { transform: translate3d(1.5%, 2%, 0) rotate(2deg) scale(1.04); }
-}
+        @keyframes cm-drift {
+            from {
+                transform: translate3d(-1.5%, -1%, 0) scale(1);
+            }
 
-/* tirai aurora: nyaris tak terasa, hanya memberi kedalaman di atas */
-html::after {
-    top: -18%;
-    height: 56vh;
-    filter: blur(72px);
-    opacity: .66;
-    animation: cm-curtain 28s ease-in-out infinite alternate !important;
-}
+            to {
+                transform: translate3d(1.5%, 2%, 0) rotate(2deg) scale(1.04);
+            }
+        }
 
-html.dark::after { opacity: .46; }
+        /* tirai aurora: nyaris tak terasa, hanya memberi kedalaman di atas */
+        html::after {
+            top: -18%;
+            height: 56vh;
+            filter: blur(72px);
+            opacity: .66;
+            animation: cm-curtain 28s ease-in-out infinite alternate !important;
+        }
 
-@keyframes cm-curtain {
-    from { transform: translate3d(-3%, 0, 0) skewY(-6deg); }
-    to   { transform: translate3d(3%, 3vh, 0) skewY(-3deg); }
-}
+        html.dark::after {
+            opacity: .46;
+        }
 
-html:is(.dark, :not(.dark)) body::after {
-    background: radial-gradient(520px circle at var(--px, 72%) var(--py, 8%), rgba(160, 125, 235, .13), transparent 65%) !important;
-}
+        @keyframes cm-curtain {
+            from {
+                transform: translate3d(-3%, 0, 0) skewY(-6deg);
+            }
 
-/* ── 3. SIDEBAR ───────────────────────────────────────────── */
-html:not(.dark) body #appSidebar {
-    background-color: #e3ebf7 !important;
-    background-image:
-        radial-gradient(120% 45% at 0% 0%, rgba(95, 205, 175, .55), transparent 68%),
-        radial-gradient(110% 45% at 100% 100%, rgba(236, 140, 202, .40), transparent 68%),
-        linear-gradient(175deg, #c2ebdd 0%, #c6d6fa 50%, #dac4f6 100%) !important;
-    border-right: 1px solid #c3cae6 !important;
-    box-shadow: 4px 0 22px -16px rgba(90, 80, 170, .35) !important;
-}
+            to {
+                transform: translate3d(3%, 3vh, 0) skewY(-3deg);
+            }
+        }
 
-html.dark body #appSidebar {
-    background-color: #0e1528 !important;
-    background-image:
-        radial-gradient(120% 45% at 0% 0%, rgba(45, 175, 150, .32), transparent 68%),
-        radial-gradient(110% 45% at 100% 100%, rgba(185, 85, 185, .30), transparent 68%),
-        linear-gradient(175deg, #0a1d22 0%, #0e1432 50%, #1a1030 100%) !important;
-    border-right: 1px solid #252f58 !important;
-    box-shadow: none !important;
-}
+        html:is(.dark, :not(.dark)) body::after {
+            background: radial-gradient(520px circle at var(--px, 72%) var(--py, 8%), rgba(160, 125, 235, .13), transparent 65%) !important;
+        }
 
-/* ── 4. PROJECT: tiap item = kartu solid dengan aksen ──────── */
-#sidebarProjectTree > :nth-child(6n+1) { --pj: #7c6ee6; }
-#sidebarProjectTree > :nth-child(6n+2) { --pj: #3aa6d8; }
-#sidebarProjectTree > :nth-child(6n+3) { --pj: #2fb38a; }
-#sidebarProjectTree > :nth-child(6n+4) { --pj: #d86fb8; }
-#sidebarProjectTree > :nth-child(6n+5) { --pj: #e0963c; }
-#sidebarProjectTree > :nth-child(6n+6) { --pj: #5b8def; }
-#navAllBoardsBtn { --pj: #7c6ee6; }
+        /* ── 3. SIDEBAR ───────────────────────────────────────────── */
+        html:not(.dark) body #appSidebar {
+            background-color: #e3ebf7 !important;
+            background-image:
+                radial-gradient(120% 45% at 0% 0%, rgba(95, 205, 175, .55), transparent 68%),
+                radial-gradient(110% 45% at 100% 100%, rgba(236, 140, 202, .40), transparent 68%),
+                linear-gradient(175deg, #c2ebdd 0%, #c6d6fa 50%, #dac4f6 100%) !important;
+            border-right: 1px solid #c3cae6 !important;
+            box-shadow: 4px 0 22px -16px rgba(90, 80, 170, .35) !important;
+        }
 
-html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):not([class*="bg-emerald-600"]),
-html:is(.dark, :not(.dark)) body #navAllBoardsBtn:not(.active-scope):not([class*="bg-brand-600"]) {
-    border: 1px solid var(--sol-border) !important;
-    border-radius: 12px !important;
-    background-color: var(--sol-bg) !important;
-    background-image: none !important;
-    color: var(--sol-text) !important;
-    box-shadow:
-        inset 4px 0 0 var(--pj, #7c6ee6),
-        0 1px 2px rgba(30, 35, 90, .10),
-        0 6px 12px -9px rgba(60, 60, 150, .38) !important;
-    transition: transform .18s var(--sns-ease, ease), box-shadow .18s, border-color .18s;
-}
+        html.dark body #appSidebar {
+            background-color: #0e1528 !important;
+            background-image:
+                radial-gradient(120% 45% at 0% 0%, rgba(45, 175, 150, .32), transparent 68%),
+                radial-gradient(110% 45% at 100% 100%, rgba(185, 85, 185, .30), transparent 68%),
+                linear-gradient(175deg, #0a1d22 0%, #0e1432 50%, #1a1030 100%) !important;
+            border-right: 1px solid #252f58 !important;
+            box-shadow: none !important;
+        }
 
-html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):not([class*="bg-emerald-600"]) svg:first-child,
-html:is(.dark, :not(.dark)) body #navAllBoardsBtn:not(.active-scope):not([class*="bg-brand-600"]) svg:first-child {
-    color: var(--pj, #7c6ee6) !important;
-}
+        /* ── 4. PROJECT: tiap item = kartu solid dengan aksen ──────── */
+        #sidebarProjectTree> :nth-child(6n+1) {
+            --pj: #7c6ee6;
+        }
 
-html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):not([class*="bg-emerald-600"]):hover,
-html:is(.dark, :not(.dark)) body #navAllBoardsBtn:not(.active-scope):not([class*="bg-brand-600"]):hover {
-    transform: translateX(2px);
-    border-color: var(--pj, #7c6ee6) !important;
-    background-image: linear-gradient(90deg, color-mix(in srgb, var(--pj, #7c6ee6) 12%, transparent), transparent 75%) !important;
-}
+        #sidebarProjectTree> :nth-child(6n+2) {
+            --pj: #3aa6d8;
+        }
 
-html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-50"]:not([class*="bg-brand-600"]) {
-    border-color: var(--pj, #7c6ee6) !important;
-    background-image: linear-gradient(90deg, color-mix(in srgb, var(--pj, #7c6ee6) 18%, transparent), transparent 85%) !important;
-}
+        #sidebarProjectTree> :nth-child(6n+3) {
+            --pj: #2fb38a;
+        }
 
-/* item aktif: gradien aurora mengalir pelan */
-html:is(.dark, :not(.dark)) body:not(.dashboard-mode) #navAllBoardsBtn.active-scope,
-html:is(.dark, :not(.dark)) body:not(.dashboard-mode) #navAllBoardsBtn[class*="bg-brand-600"],
-html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-600"] {
-    background-image: var(--au-flow) !important;
-    background-size: 180% 100% !important;
-    border-color: rgba(255, 255, 255, .3) !important;
-    border-radius: 12px !important;
-    animation: cm-flow 12s ease-in-out infinite alternate;
-    box-shadow: 0 10px 20px -10px rgba(100, 80, 210, .6) !important;
-}
+        #sidebarProjectTree> :nth-child(6n+4) {
+            --pj: #d86fb8;
+        }
 
-@keyframes cm-flow {
-    from { background-position: 0% 50%; }
-    to   { background-position: 100% 50%; }
-}
+        #sidebarProjectTree> :nth-child(6n+5) {
+            --pj: #e0963c;
+        }
 
-html:is(.dark, :not(.dark)) body #sidebarProjectTree button[onclick^="toggleBoardDropdown"] {
-    background-color: var(--sol-bg) !important;
-    border: 1px solid var(--sol-border) !important;
-    border-radius: 10px !important;
-    color: var(--sol-text) !important;
-}
+        #sidebarProjectTree> :nth-child(6n+6) {
+            --pj: #5b8def;
+        }
 
-html:is(.dark, :not(.dark)) body #sidebarProjectTree button[onclick^="toggleBoardDropdown"]:hover {
-    border-color: var(--pj, #7c6ee6) !important;
-    color: var(--pj, #7c6ee6) !important;
-}
+        #navAllBoardsBtn {
+            --pj: #7c6ee6;
+        }
 
-#sidebarProjectTree .sns-subproject-row::before {
-    border-left: 2px solid color-mix(in srgb, var(--pj, #7c6ee6) 50%, transparent) !important;
-}
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):not([class*="bg-emerald-600"]),
+        html:is(.dark, :not(.dark)) body #navAllBoardsBtn:not(.active-scope):not([class*="bg-brand-600"]) {
+            border: 1px solid var(--sol-border) !important;
+            border-radius: 12px !important;
+            background-color: var(--sol-bg) !important;
+            background-image: none !important;
+            color: var(--sol-text) !important;
+            box-shadow:
+                inset 4px 0 0 var(--pj, #7c6ee6),
+                0 1px 2px rgba(30, 35, 90, .10),
+                0 6px 12px -9px rgba(60, 60, 150, .38) !important;
+            transition: transform .18s var(--sns-ease, ease), box-shadow .18s, border-color .18s;
+        }
 
-#sidebarProjectTree .sns-subproject-row::after {
-    border-top: 2px solid color-mix(in srgb, var(--pj, #7c6ee6) 50%, transparent) !important;
-}
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):not([class*="bg-emerald-600"]) svg:first-child,
+        html:is(.dark, :not(.dark)) body #navAllBoardsBtn:not(.active-scope):not([class*="bg-brand-600"]) svg:first-child {
+            color: var(--pj, #7c6ee6) !important;
+        }
 
-/* ── 5. NAVBAR ────────────────────────────────────────────── */
-html:is(.dark, :not(.dark)) body header.h-14 {
-    background-color: var(--nv-bg) !important;
-    background-image: linear-gradient(90deg, var(--nv-tint-a) 0%, transparent 40%, transparent 60%, var(--nv-tint-b) 100%) !important;
-    border-bottom: 1px solid var(--nv-line) !important;
-    box-shadow: 0 12px 26px -20px var(--nv-shadow) !important;
-    padding-inline: 1.5rem;
-    backdrop-filter: blur(14px) saturate(1.2);
-    -webkit-backdrop-filter: blur(14px) saturate(1.2);
-}
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):not([class*="bg-emerald-600"]):hover,
+        html:is(.dark, :not(.dark)) body #navAllBoardsBtn:not(.active-scope):not([class*="bg-brand-600"]):hover {
+            transform: translateX(2px);
+            border-color: var(--pj, #7c6ee6) !important;
+            background-image: linear-gradient(90deg, color-mix(in srgb, var(--pj, #7c6ee6) 12%, transparent), transparent 75%) !important;
+        }
 
-html.sns-scrolled body header.h-14 {
-    box-shadow: 0 16px 30px -18px var(--nv-shadow) !important;
-}
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-50"]:not([class*="bg-brand-600"]) {
+            border-color: var(--pj, #7c6ee6) !important;
+            background-image: linear-gradient(90deg, color-mix(in srgb, var(--pj, #7c6ee6) 18%, transparent), transparent 85%) !important;
+        }
 
-@keyframes cm-ribbon {
-    from { background-position: 0% 0; }
-    to   { background-position: 100% 0; }
-}
+        /* item aktif: gradien aurora mengalir pelan */
+        html:is(.dark, :not(.dark)) body:not(.dashboard-mode) #navAllBoardsBtn.active-scope,
+        html:is(.dark, :not(.dark)) body:not(.dashboard-mode) #navAllBoardsBtn[class*="bg-brand-600"],
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-600"] {
+            background-image: var(--au-flow) !important;
+            background-size: 180% 100% !important;
+            border-color: rgba(255, 255, 255, .3) !important;
+            border-radius: 12px !important;
+            animation: cm-flow 12s ease-in-out infinite alternate;
+            box-shadow: 0 10px 20px -10px rgba(100, 80, 210, .6) !important;
+        }
 
-/* kilau dimatikan agar navbar tidak ramai */
-header.h-14::before { animation: none !important; opacity: 0; }
+        @keyframes cm-flow {
+            from {
+                background-position: 0% 50%;
+            }
 
-/* garis aksen di dasar navbar: gradien aurora, memudar di kedua ujung */
-header.h-14::after {
-    left: 0 !important;
-    right: 0 !important;
-    bottom: -1px !important;
-    height: 3px !important;
-    background: var(--au-ribbon) !important;
-    background-size: 200% 100% !important;
-    opacity: 1 !important;
-    animation: cm-ribbon 14s ease-in-out infinite alternate !important;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
-}
+            to {
+                background-position: 100% 50%;
+            }
+        }
 
-/* judul: penanda vertikal = "kamu sedang di scope ini" */
-header.h-14 #activeScopeTitle::before {
-    content: "";
-    display: inline-block;
-    width: 4px;
-    height: 1.15em;
-    margin-right: .6rem;
-    border-radius: 4px;
-    vertical-align: -.2em;
-    background: var(--au-flow);
-}
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree button[onclick^="toggleBoardDropdown"] {
+            background-color: var(--sol-bg) !important;
+            border: 1px solid var(--sol-border) !important;
+            border-radius: 10px !important;
+            color: var(--sol-text) !important;
+        }
 
-/* progres: chip solid */
-html:is(.dark, :not(.dark)) body header.h-14 #boardProgressSummary {
-    background-color: var(--nv-chip);
-    border: 1px solid var(--nv-chip-line);
-    border-radius: 12px;
-    padding: .3rem .75rem;
-    box-shadow: 0 1px 2px rgba(40, 50, 110, .08);
-}
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree button[onclick^="toggleBoardDropdown"]:hover {
+            border-color: var(--pj, #7c6ee6) !important;
+            color: var(--pj, #7c6ee6) !important;
+        }
 
-/* tombol kontrol: chip dengan border jelas */
-html:is(.dark, :not(.dark)) body header.h-14 button:not([class*="bg-brand-"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not(#boardProgressSummary *) {
-    background-color: var(--nv-chip) !important;
-    border: 1px solid var(--nv-chip-line) !important;
-    box-shadow: 0 1px 2px rgba(40, 50, 110, .08) !important;
-}
+        #sidebarProjectTree .sns-subproject-row::before {
+            border-left: 2px solid color-mix(in srgb, var(--pj, #7c6ee6) 50%, transparent) !important;
+        }
 
-html:is(.dark, :not(.dark)) body header.h-14 button:not([class*="bg-brand-"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not(#boardProgressSummary *):hover {
-    background-color: var(--nv-chip-hover) !important;
-    border-color: var(--nv-accent) !important;
-    box-shadow: 0 6px 14px -8px var(--nv-shadow) !important;
-    translate: 0 -1px;
-}
+        #sidebarProjectTree .sns-subproject-row::after {
+            border-top: 2px solid color-mix(in srgb, var(--pj, #7c6ee6) 50%, transparent) !important;
+        }
 
-/* badge role */
-header.h-14 :has(> #rolePillText) {
-    border: 1px solid var(--nv-chip-line);
-    border-radius: 999px;
-    background-image: linear-gradient(90deg, var(--nv-tint-a), var(--nv-tint-b));
-}
+        /* ── 5. NAVBAR ────────────────────────────────────────────── */
+        html:is(.dark, :not(.dark)) body header.h-14 {
+            background-color: var(--nv-bg) !important;
+            background-image: linear-gradient(90deg, var(--nv-tint-a) 0%, transparent 40%, transparent 60%, var(--nv-tint-b) 100%) !important;
+            border-bottom: 1px solid var(--nv-line) !important;
+            box-shadow: 0 12px 26px -20px var(--nv-shadow) !important;
+            padding-inline: 1.5rem;
+            backdrop-filter: blur(14px) saturate(1.2);
+            -webkit-backdrop-filter: blur(14px) saturate(1.2);
+        }
 
-header.h-14 #rolePillText {
-    color: var(--nv-accent);
-    font-weight: 700;
-}
+        html.sns-scrolled body header.h-14 {
+            box-shadow: 0 16px 30px -18px var(--nv-shadow) !important;
+        }
 
-/* avatar: cincin tipis */
-html:is(.dark, :not(.dark)) body header.h-14 [class*="rounded-full"][class*="w-8"]:not(button),
-html:is(.dark, :not(.dark)) body header.h-14 [class*="rounded-full"][class*="w-9"]:not(button) {
-    box-shadow: 0 0 0 2px var(--nv-bg), 0 0 0 3.5px color-mix(in srgb, var(--nv-accent) 55%, transparent) !important;
-}
+        @keyframes cm-ribbon {
+            from {
+                background-position: 0% 0;
+            }
 
-/* ── 6. KOLOM KANBAN: tint halus di bagian atas ────────────── */
-html:is(.dark, :not(.dark)) body main .grid > div:has(> div > #col-todo),
-html:is(.dark, :not(.dark)) body main .grid > div:has(> div > #col-in_progress),
-html:is(.dark, :not(.dark)) body main .grid > div:has(> div > #col-done) {
-    background-image: linear-gradient(180deg, color-mix(in srgb, var(--col-accent) 36%, transparent) 0, transparent 150px) !important;
-}
+            to {
+                background-position: 100% 0;
+            }
+        }
 
-@media (prefers-reduced-motion: reduce) {
-    html::after, body::before, header.h-14::after,
-    html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"],
-    html:is(.dark, :not(.dark)) body #navAllBoardsBtn { animation: none !important; }
-    #sidebarProjectTree [onclick^="selectSidebarScope"], #navAllBoardsBtn { transition: none !important; }
-}
+        /* kilau dimatikan agar navbar tidak ramai */
+        header.h-14::before {
+            animation: none !important;
+            opacity: 0;
+        }
+
+        /* garis aksen di dasar navbar: gradien aurora, memudar di kedua ujung */
+        header.h-14::after {
+            left: 0 !important;
+            right: 0 !important;
+            bottom: -1px !important;
+            height: 3px !important;
+            background: var(--au-ribbon) !important;
+            background-size: 200% 100% !important;
+            opacity: 1 !important;
+            animation: cm-ribbon 14s ease-in-out infinite alternate !important;
+            -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+        }
+
+        /* judul: penanda vertikal = "kamu sedang di scope ini" */
+        header.h-14 #activeScopeTitle::before {
+            content: "";
+            display: inline-block;
+            width: 4px;
+            height: 1.15em;
+            margin-right: .6rem;
+            border-radius: 4px;
+            vertical-align: -.2em;
+            background: var(--au-flow);
+        }
+
+        /* progres: chip solid */
+        html:is(.dark, :not(.dark)) body header.h-14 #boardProgressSummary {
+            background-color: var(--nv-chip);
+            border: 1px solid var(--nv-chip-line);
+            border-radius: 12px;
+            padding: .3rem .75rem;
+            box-shadow: 0 1px 2px rgba(40, 50, 110, .08);
+        }
+
+        /* tombol kontrol: chip dengan border jelas */
+        html:is(.dark, :not(.dark)) body header.h-14 button:not([class*="bg-brand-"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not(#boardProgressSummary *) {
+            background-color: var(--nv-chip) !important;
+            border: 1px solid var(--nv-chip-line) !important;
+            box-shadow: 0 1px 2px rgba(40, 50, 110, .08) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body header.h-14 button:not([class*="bg-brand-"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not(#boardProgressSummary *):hover {
+            background-color: var(--nv-chip-hover) !important;
+            border-color: var(--nv-accent) !important;
+            box-shadow: 0 6px 14px -8px var(--nv-shadow) !important;
+            translate: 0 -1px;
+        }
+
+        /* badge role */
+        header.h-14 :has(> #rolePillText) {
+            border: 1px solid var(--nv-chip-line);
+            border-radius: 999px;
+            background-image: linear-gradient(90deg, var(--nv-tint-a), var(--nv-tint-b));
+        }
+
+        header.h-14 #rolePillText {
+            color: var(--nv-accent);
+            font-weight: 700;
+        }
+
+        /* avatar: cincin tipis */
+        html:is(.dark, :not(.dark)) body header.h-14 [class*="rounded-full"][class*="w-8"]:not(button),
+        html:is(.dark, :not(.dark)) body header.h-14 [class*="rounded-full"][class*="w-9"]:not(button) {
+            box-shadow: 0 0 0 2px var(--nv-bg), 0 0 0 3.5px color-mix(in srgb, var(--nv-accent) 55%, transparent) !important;
+        }
+
+        /* ── 6. KOLOM KANBAN: tint halus di bagian atas ────────────── */
+        html:is(.dark, :not(.dark)) body main .grid>div:has(> div > #col-todo),
+        html:is(.dark, :not(.dark)) body main .grid>div:has(> div > #col-in_progress),
+        html:is(.dark, :not(.dark)) body main .grid>div:has(> div > #col-done) {
+            background-image: linear-gradient(180deg, color-mix(in srgb, var(--col-accent) 36%, transparent) 0, transparent 150px) !important;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            html::after,
+            body::before,
+            header.h-14::after,
+            html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"],
+            html:is(.dark, :not(.dark)) body #navAllBoardsBtn {
+                animation: none !important;
+            }
+
+            #sidebarProjectTree [onclick^="selectSidebarScope"],
+            #navAllBoardsBtn {
+                transition: none !important;
+            }
+        }
     </style>
+    <style id="sns-nav-fix">
+        /* ═══ Sidebar: Dashboard & Management Reports — hover, klik, dan state aktif (.is-active diatur JS dari URL) ═══ */
+        #appSidebar #navDashboardBtn,
+        #appSidebar #navReportsBtn {
+            position: relative;
+            cursor: pointer;
+            text-decoration: none;
+            transition: background .2s ease, color .2s ease, transform .2s ease, box-shadow .2s ease;
+        }
+
+        /* hover */
+        html:is(.dark, :not(.dark)) body #appSidebar :is(#navDashboardBtn, #navReportsBtn):not(.is-active):hover,
+        html:is(.dark, :not(.dark)) body #appSidebar :is(#navDashboardBtn, #navReportsBtn):not(.is-active):focus-visible {
+            background-color: var(--sns-sidebar-hover) !important;
+            background-image: none !important;
+            color: var(--sns-sidebar-active) !important;
+            transform: translateX(3px);
+        }
+
+        /* ditekan */
+        html:is(.dark, :not(.dark)) body #appSidebar :is(#navDashboardBtn, #navReportsBtn):active {
+            transform: translateX(3px) scale(.98);
+        }
+
+        /* aktif */
+        html:is(.dark, :not(.dark)) body #appSidebar :is(#navDashboardBtn, #navReportsBtn).is-active {
+            background-color: transparent !important;
+            background-image: var(--au-flow) !important;
+            color: #fff !important;
+            box-shadow: 0 8px 18px -10px rgba(100, 90, 200, .6), inset 0 1px 0 rgba(255, 255, 255, .2) !important;
+            transform: none;
+        }
+
+        #appSidebar :is(#navDashboardBtn, #navReportsBtn).is-active * {
+            color: #fff !important;
+        }
+
+        /* Reports / Dashboard yang TIDAK aktif: paksa polos (menimpa aturan lain dari dashboard.css dll.), hover tetap hidup */
+        html:is(.dark, :not(.dark)) body #appSidebar :is(#navDashboardBtn, #navReportsBtn):not(.is-active):not(:hover):not(:focus-visible):not(:active) {
+            background-color: transparent !important;
+            background-image: none !important;
+            color: var(--sns-sidebar-text) !important;
+            box-shadow: none !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #appSidebar :is(#navDashboardBtn, #navReportsBtn):not(.is-active):not(:hover):not(:focus-visible):not(:active) * {
+            color: var(--sns-sidebar-text) !important;
+        }
+
+        /* Semua Board IT saat di Dashboard / Reports: tidak aktif, tapi hover & klik tetap terasa */
+        html:is(.dark, :not(.dark)) body.sns-page-mode #appSidebar #navAllBoardsBtn:not(:hover):not(:focus-visible):not(:active) {
+            background-color: transparent !important;
+            background-image: none !important;
+            color: var(--sns-sidebar-text) !important;
+            box-shadow: none !important;
+            animation: none !important;
+        }
+
+        html:is(.dark, :not(.dark)) body.sns-page-mode #appSidebar #navAllBoardsBtn:is(:hover, :focus-visible) {
+            background-color: var(--sns-sidebar-hover) !important;
+            background-image: none !important;
+            color: var(--sns-sidebar-active) !important;
+            transform: translateX(3px);
+            animation: none !important;
+        }
+
+        html:is(.dark, :not(.dark)) body.sns-page-mode #appSidebar #navAllBoardsBtn:active {
+            transform: translateX(3px) scale(.98);
+        }
+
+        body.sns-page-mode #appSidebar #navAllBoardsBtn {
+            cursor: pointer;
+            transition: background .2s ease, color .2s ease, transform .2s ease;
+        }
+
+        body.sns-page-mode #appSidebar #navAllBoardsBtn::before {
+            content: none !important;
+        }
+
+
+        /* ── Filter tanggal custom: popover melayang, tidak mengubah layout toolbar ── */
+        #itflowBoardToolbar {
+            position: relative;
+            z-index: 30;
+        }
+
+        div:has(> #customDateControls) {
+            position: relative;
+        }
+
+        #customDateControls:not(.hidden) {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            z-index: 60;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 10px;
+            width: max-content;
+            max-width: min(92vw, 460px);
+            padding: 12px;
+            border-radius: 14px;
+            border: 1px solid var(--sns-toolbar-border, #e2e8f0);
+            background: var(--sns-sidebar-bg, #fff);
+            box-shadow: 0 18px 40px -12px rgba(15, 23, 42, .35);
+        }
+
+        #customDateControls label {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        #customDateControls input[type="date"] {
+            width: 140px;
+            min-width: 0;
+            padding: 6px 8px;
+            font-size: 12px;
+            border-radius: 10px;
+        }
+
+        #customDateControls button {
+            padding: 7px 14px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        /* Semua Board IT di Dashboard/Reports: ikon, label, badge ikut warna tombol (bukan putih sisa gaya aktif) */
+        html:is(.dark, :not(.dark)) body.sns-page-mode #appSidebar #navAllBoardsBtn :is(svg, i, span, div) {
+            color: inherit !important;
+        }
+
+        html:is(.dark, :not(.dark)) body.sns-page-mode #appSidebar #navAllBoardsBtn span[class*="rounded-full"],
+        html:is(.dark, :not(.dark)) body.sns-page-mode #appSidebar #navAllBoardsBtn span[class*="bg-"] {
+            background-color: rgba(100, 116, 139, .16) !important;
+            background-image: none !important;
+        }
+
+        html:is(.dark, :not(.dark)) body.sns-page-mode #appSidebar #navAllBoardsBtn :is(svg, svg *) {
+            stroke: currentColor !important;
+            opacity: 1 !important;
+        }
+    </style>
+    <script>
+        /* Menu aktif sidebar: dihitung dari URL, berubah instan saat diklik, dan tahan terhadap tombol yang disisipkan belakangan */
+        (function snsNavActive() {
+            const pathNow = () => location.pathname.replace(/\/+$/, '');
+            const state = () => {
+                const p = pathNow();
+                const reports = p.includes('management-reports');
+                const dash = !reports && (p.endsWith('/dashboard') || document.body.classList.contains('dashboard-mode'));
+                return { reports, dash };
+            };
+            function paint(force) {
+                const st = force || state();
+                document.body.classList.toggle('sns-page-mode', st.reports || st.dash);
+                document.getElementById('navReportsBtn')?.classList.toggle('is-active', st.reports);
+                document.getElementById('navDashboardBtn')?.classList.toggle('is-active', st.dash);
+            }
+
+            // Klik: pindahkan sorotan seketika (sebelum halaman berpindah)
+            document.addEventListener('click', e => {
+                const a = e.target.closest && e.target.closest('#navDashboardBtn, #navReportsBtn');
+                if (!a) return;
+                paint({ reports: a.id === 'navReportsBtn', dash: a.id === 'navDashboardBtn' });
+            }, true);
+
+            // Tombol Dashboard disisipkan lewat JS: pasang status begitu ia muncul
+            const start = () => {
+                paint();
+                new MutationObserver(() => paint()).observe(document.getElementById('appSidebar') || document.body, { childList: true, subtree: true });
+                setTimeout(paint, 400);
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+            else start();
+            window.addEventListener('pageshow', () => paint());
+        })();
+    </script>
 </head>
 
 <body
-    class="{{ $dashboardMode ? 'dashboard-mode ' : '' }}{{ $chatMode ? 'chat-mode ' : '' }}bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased selection:bg-brand-500 selection:text-white">
+    class="{{ $reportsMode ? 'reports-mode ' : '' }}{{ $dashboardMode ? 'dashboard-mode ' : '' }}{{ $chatMode ? 'chat-mode ' : '' }}bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased selection:bg-brand-500 selection:text-white">
     {!! $workspace !!}
     <dialog id="boardConfirmDialog" class="board-modal board-confirm" aria-labelledby="boardConfirmTitle">
         <header>
@@ -4091,16 +5164,21 @@ html:is(.dark, :not(.dark)) body main .grid > div:has(> div > #col-done) {
         }
     </script>
     <script src="{{ asset('itflow/board.js') }}?v={{ @filemtime(public_path('itflow/board.js')) ?: 1 }}" defer></script>
-    <script src="{{ asset('itflow/project-planning.js') }}?v={{ @filemtime(public_path('itflow/project-planning.js')) ?: 1 }}" defer></script>
-    <script src="{{ asset('itflow/milestones.js') }}?v={{ @filemtime(public_path('itflow/milestones.js')) ?: 1 }}" defer></script>
+    <script
+        src="{{ asset('itflow/project-planning.js') }}?v={{ @filemtime(public_path('itflow/project-planning.js')) ?: 1 }}"
+        defer></script>
+    <script src="{{ asset('itflow/milestones.js') }}?v={{ @filemtime(public_path('itflow/milestones.js')) ?: 1 }}"
+        defer></script>
     <script src="{{ asset('itflow/uat.js') }}?v={{ @filemtime(public_path('itflow/uat.js')) ?: 1 }}" defer></script>
-    <script>window.itflowChatConfig = {key: @json(config('reverb.apps.apps.0.key')), host: @json(env('REVERB_PUBLIC_HOST', env('REVERB_HOST', '127.0.0.1'))), port: @json((int) env('REVERB_PUBLIC_PORT', env('REVERB_PORT', 8080))), tls: @json(env('REVERB_SCHEME', 'http') === 'https'), userId: @json($user->id)};</script>
+    <script>window.itflowChatConfig = { key: @json(config('reverb.apps.apps.0.key')), host: @json(env('REVERB_PUBLIC_HOST', env('REVERB_HOST', '127.0.0.1'))), port: @json((int) env('REVERB_PUBLIC_PORT', env('REVERB_PORT', 8080))), tls: @json(env('REVERB_SCHEME', 'http') === 'https'), userId: @json($user->id) };</script>
     @vite('resources/js/itflow-chat.js')
     <script src="{{ asset('itflow/chat.js') }}?v={{ @filemtime(public_path('itflow/chat.js')) ?: 1 }}" defer></script>
     <button id="chatNotice" type="button" hidden></button>
     @if ($user->canManageItflow())
         <script src="{{ asset('itflow/dashboard.js') }}" defer></script>
-        <script src="{{ asset('itflow/management-reports.js') }}?v={{ @filemtime(public_path('itflow/management-reports.js')) ?: 1 }}" defer></script>
+        <script
+            src="{{ asset('itflow/management-reports.js') }}?v={{ @filemtime(public_path('itflow/management-reports.js')) ?: 1 }}"
+            defer></script>
     @endif
     @if ($user->canManageItflow())
         <script>
@@ -4130,7 +5208,7 @@ html:is(.dark, :not(.dark)) body main .grid > div:has(> div > #col-done) {
                 color: #2563eb;
             }
 
-            body.dashboard-mode .sns-dashboard-link {
+            body.dashboard-mode:not(.reports-mode) .sns-dashboard-nav {
                 background: var(--sns-sidebar-active);
                 color: #fff;
             }

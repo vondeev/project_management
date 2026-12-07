@@ -258,6 +258,8 @@
         if (!$('managementReportsView')) return;
         if (typeof window.hideChatWorkspace === 'function') window.hideChatWorkspace(false);
         document.body.classList.remove('dashboard-mode', 'chat-mode'); document.body.classList.add('report-mode');
+        if ($('itflowBoardToolbar')) $('itflowBoardToolbar').hidden = true;
+        if ($('itflowBoardContent')) $('itflowBoardContent').hidden = true;
         $('navDashboardBtn')?.removeAttribute('aria-current'); $('navChatBtn')?.removeAttribute('aria-current'); $('navReportsBtn')?.setAttribute('aria-current', 'page');
         if ($('activeScopeTitle')) $('activeScopeTitle').textContent = 'Management Reports';
         if (updateUrl && !window.location.pathname.startsWith('/management-reports')) window.history.pushState({ reports: true }, '', '/management-reports');
