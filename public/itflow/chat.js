@@ -2,6 +2,8 @@ const chatApi = '/chat/api';
 const chatHeaders = {'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]').content};
 let chatRooms = [], chatRoom = null, chatOldest = null, chatNewest = 0, chatHasMore = false, chatLoading = false, chatEcho = null;
 const chatSeen = new Set();
+const chatDrafts = new Map();
+let chatSession = 0, chatOpening = false, chatSync = null, chatRoomListRequest = 0;
 /* ── Tampilan: avatar berwarna per orang, nama panggilan, jam & pemisah tanggal ── */
 const CHAT_PALETTE = {
     FARHAN: ['#3b82f6', '#1d4ed8'], JUHDI: ['#10b981', '#047857'], MOSUL: ['#f59e0b', '#b45309'], RAZIQ: ['#ef4444', '#b91c1c'],
@@ -43,7 +45,7 @@ function chatDaySeparator(label) {
     sep.className = 'chat-day'; text.textContent = label; sep.append(text); return sep;
 }
 const chatOriginalTitle = document.title;
-const chatTabId = crypto.randomUUID();
+const chatTabId = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
 const chatNotifyChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('itflow-chat-notify-' + window.itflowChatConfig.userId) : null;
 const chatNotified = new Set();
 const chatOpenTabs = new Map();
@@ -56,7 +58,7 @@ chatNotifyChannel?.addEventListener('message', event => {
 });
 function updateChatTitle(unread) { document.title = unread ? `(${unread}) ${chatOriginalTitle}` : chatOriginalTitle; }
 function isVisibleChatRoom(roomId) {
-    return chatRoom === roomId && document.body.classList.contains('chat-mode') && !document.hidden && document.hasFocus();
+    return roomId != null && chatRoom === roomId && document.body.classList.contains('chat-mode') && !document.hidden && document.hasFocus();
 }
 function announceVisibleChat() {
     chatNotifyChannel?.postMessage({type: 'visible', tab: chatTabId, room: isVisibleChatRoom(chatRoom) ? chatRoom : null});
@@ -115,7 +117,7 @@ async function chatRequest(path, method = 'GET', body) {
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || 'Chat tidak dapat dimuat.');
     return response.json();
 }
-function chatError(message) { const el = document.getElementById('chatError'); el.textContent = message; el.hidden = !message; }
+function chatError(message) { const el = document.getElementById('chatError'); if (!el) return; el.textContent = message; el.hidden = !message; }
 let chatAudio;
 function playChatSound() {
     try {
@@ -132,17 +134,74 @@ document.addEventListener('pointerdown', () => { try {
     chatAudio ??= new (window.AudioContext || window.webkitAudioContext)();
     if (chatAudio.state === 'suspended') chatAudio.resume();
 } catch (_) { /* Audio is optional. */ } }, {passive:true, once:true});
+
+function setChatEmptyState(title, text) {
+    const titleEl = document.getElementById('chatEmptyTitle');
+    const textEl = document.getElementById('chatEmptyText');
+    if (titleEl && title) titleEl.textContent = title;
+    if (textEl) textEl.textContent = text;
+}
+
+function updateChatMuteUI(muted) {
+    const mute = document.getElementById('chatMute');
+    if (!mute) return;
+    mute.hidden = false;
+    mute.setAttribute('aria-pressed', String(Boolean(muted)));
+    const label = mute.querySelector('.chat-mute-label');
+    if (label) label.textContent = muted ? 'Aktifkan bunyi' : 'Bisukan';
+    else mute.textContent = muted ? 'Aktifkan bunyi' : 'Bisukan';
+}
+
+function updateChatScrollButton() {
+    const box = document.getElementById('chatMessages');
+    const btn = document.getElementById('chatScrollBottom');
+    if (!box || !btn) return;
+    const distance = box.scrollHeight - box.scrollTop - box.clientHeight;
+    btn.hidden = distance < 120;
+}
+
+function resizeChatInput() {
+    const input = document.getElementById('chatBody');
+    if (!input || input.tagName !== 'TEXTAREA') return;
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+}
+
+function closeChatRoom() {
+    chatSession++;
+    chatRoom = null;
+    chatOpening = false;
+    chatHasMore = false;
+    chatLoading = false;
+    chatSync = null;
+    const panel = document.getElementById('itflowChat');
+    panel.classList.remove('has-room');
+    document.getElementById('chatTitle').textContent = 'Pilih percakapan';
+    document.getElementById('chatSubtitle').textContent = '';
+    document.getElementById('chatHeadAvatar').replaceChildren();
+    const box = document.getElementById('chatMessages');
+    box.replaceChildren();
+    box.removeAttribute('aria-busy');
+    document.getElementById('chatMute').hidden = true;
+    document.getElementById('chatBody').disabled = true;
+    document.getElementById('chatForm').hidden = true;
+    setChatEmptyState('Pilih percakapan', 'Buka percakapan atau cari rekan untuk mulai chat.');
+    chatError('');
+    updateChatScrollButton();
+    announceVisibleChat();
+}
+
 function hideChatWorkspace(push = true) {
     const panel = document.getElementById('itflowChat'); if (!panel || panel.hidden) return;
     panel.hidden = true; document.body.classList.remove('chat-mode');
-    chatRoom = null;
-    announceVisibleChat();
+    closeChatRoom();
     document.getElementById('navChatBtn')?.removeAttribute('aria-current');
     document.getElementById('activeScopeBoardBadge')?.classList.toggle('hidden', false);
     document.getElementById('activeScopeSubSep')?.classList.toggle('hidden', selectedSubProjectFilter === 'ALL');
     document.getElementById('activeScopeSubBadge')?.classList.toggle('hidden', selectedSubProjectFilter === 'ALL');
-    const toolbar = panel.nextElementSibling;
-    toolbar.hidden = false; toolbar.nextElementSibling.hidden = false;
+    const toolbar = document.getElementById('itflowBoardToolbar');
+    const board = document.getElementById('itflowBoardContent');
+    toolbar.hidden = false; board.hidden = false;
     document.getElementById('activeScopeTitle').textContent = selectedBoardFilter === 'ALL' ? 'Semua Board IT' : boards[selectedBoardFilter] || selectedBoardFilter;
     if (push) history.pushState({}, '', '/board');
 }
@@ -155,32 +214,59 @@ function showChatWorkspace(push = true) {
     panel.hidden = false; document.body.classList.add('chat-mode');
     announceVisibleChat();
     document.getElementById('navChatBtn')?.setAttribute('aria-current', 'page');
-    const toolbar = panel.nextElementSibling;
-    toolbar.hidden = true; toolbar.nextElementSibling.hidden = true;
+    const toolbar = document.getElementById('itflowBoardToolbar');
+    const board = document.getElementById('itflowBoardContent');
+    toolbar.hidden = true; board.hidden = true;
     document.getElementById('activeScopeTitle').textContent = 'Chat IT';
     if (push && location.pathname !== '/chat') history.pushState({}, '', '/chat');
-    refreshChatRooms(); if (chatRoom) catchUpChat();
+    const requestedRoom = Number(new URLSearchParams(location.search).get('room'));
+    const session = chatSession;
+    refreshChatRooms().then(rooms => {
+        if (panel.hidden || session !== chatSession) return;
+        const room = rooms?.find(item => item.id === requestedRoom);
+        if (room && room.id !== chatRoom) openChatRoom(room.id, room);
+        else if (chatRoom) Promise.resolve(catchUpChat()).then(markChatRead);
+    });
 }
 async function refreshChatRooms() {
+    const request = ++chatRoomListRequest;
     try {
-        const data = await chatRequest('/rooms'); chatRooms = data.rooms;
+        const data = await chatRequest('/rooms');
+        if (request !== chatRoomListRequest) return data.rooms;
+        chatRooms = data.rooms;
         const badge = document.getElementById('chatUnreadBadge'); badge.textContent = data.unread; badge.hidden = !data.unread;
         const headerBadge = document.getElementById('chatHeaderBadge'); headerBadge.textContent = data.unread; headerBadge.hidden = !data.unread;
         updateChatTitle(data.unread);
         document.getElementById('chatRooms').replaceChildren(...chatRooms.map(room => {
             const button = document.createElement('button'); button.type = 'button'; button.title = room.name;
+            const meta = document.createElement('span'); meta.className = 'chat-room-meta';
             const label = document.createElement('span'); label.className = 'chat-room-name'; label.textContent = chatDisplayName(room.name);
-            button.append(chatAvatar(room.name), label);
-            if (room.unread) { const count = document.createElement('small'); count.textContent = room.unread; button.append(count); }
-            button.classList.toggle('active', room.id === chatRoom); button.addEventListener('click', () => openChatRoom(room.id)); return button;
+            const sub = document.createElement('span'); sub.className = 'chat-room-sub'; sub.textContent = room.general ? 'Saluran umum tim IT' : 'Pesan langsung';
+            meta.append(label, sub);
+            button.append(chatAvatar(room.name), meta);
+            if (room.muted || room.unread) {
+                const tail = document.createElement('span'); tail.className = 'chat-room-tail';
+                if (room.muted) {
+                    const muted = document.createElement('span'); muted.className = 'chat-room-muted'; muted.title = 'Notifikasi dibisukan';
+                    muted.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8a21.3 21.3 0 0 0 .6 5"/><path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7"/><path d="m2 2 20 20"/></svg>';
+                    tail.append(muted);
+                }
+                if (room.unread) { const count = document.createElement('small'); count.textContent = room.unread; tail.append(count); }
+                button.append(tail);
+            }
+            button.classList.toggle('active', room.id === chatRoom);
+            if (room.id === chatRoom) button.setAttribute('aria-current', 'true');
+            button.addEventListener('click', () => openChatRoom(room.id)); return button;
         }));
-    } catch (error) { chatError(error.message); }
+        return chatRooms;
+    } catch (error) { if (request === chatRoomListRequest) chatError(error.message); }
 }
 function appendChatMessage(message, prepend = false) {
     if (chatSeen.has(message.id)) return;
     chatSeen.add(message.id); chatNewest = Math.max(chatNewest, message.id); chatOldest = Math.min(chatOldest ?? message.id, message.id);
     const own = message.user_id === window.itflowChatConfig.userId, box = document.getElementById('chatMessages');
     const row = document.createElement('div'); row.className = 'chat-row'; row.classList.toggle('own', own);
+    row.dataset.userId = String(message.user_id);
     const item = document.createElement('div'); item.className = 'chat-message'; item.classList.toggle('own', own);
     const body = document.createElement('p'); body.textContent = message.body;
     if (!own) {
@@ -199,73 +285,227 @@ function appendChatMessage(message, prepend = false) {
     const day = row.dataset.day;
     if (prepend) {
         const first = box.querySelector(':scope > .chat-row');
-        if (first && day && first.dataset.day === day) { const old = first.previousElementSibling; if (old?.classList.contains('chat-day')) old.remove(); }
+        if (first && day && first.dataset.day === day) {
+            const old = first.previousElementSibling; if (old?.classList.contains('chat-day')) old.remove();
+            if (first.dataset.userId === row.dataset.userId) first.classList.add('grouped');
+        }
         box.prepend(row); if (day) row.before(chatDaySeparator(row.dataset.dayLabel));
     } else {
         const last = box.lastElementChild;
         if (day && (!last || last.dataset.day !== day)) box.append(chatDaySeparator(row.dataset.dayLabel));
+        else if (last?.classList.contains('chat-row') && last.dataset.userId === row.dataset.userId && (!day || last.dataset.day === day)) {
+            row.classList.add('grouped');
+        }
         box.append(row);
     }
 }
 async function markChatRead() {
-    if (!isVisibleChatRoom(chatRoom)) return;
-    try { await chatRequest(`/rooms/${chatRoom}/read`, 'POST', {last_read_id:chatNewest}); await refreshChatRooms(); chatNotifyChannel?.postMessage({type:'read'}); } catch (error) { chatError(error.message); }
+    if (chatOpening || !chatNewest || !isVisibleChatRoom(chatRoom)) return;
+    const session = chatSession;
+    try {
+        await chatRequest(`/rooms/${chatRoom}/read`, 'POST', {last_read_id: chatNewest});
+        await refreshChatRooms();
+        chatNotifyChannel?.postMessage({type: 'read'});
+    } catch (error) {
+        if (session === chatSession) chatError(error.message);
+    }
 }
-async function openChatRoom(id) {
-    chatRoom = id; chatOldest = null; chatNewest = 0; chatSeen.clear();
+async function openChatRoom(id, room = chatRooms.find(item => item.id === id)) {
+    const session = ++chatSession;
+    chatRoom = id;
+    chatOldest = null;
+    chatNewest = 0;
+    chatHasMore = false;
+    chatLoading = false;
+    chatOpening = true;
+    chatSync = null;
+    chatSeen.clear();
+    chatError('');
     announceVisibleChat();
+    document.getElementById('itflowChat').classList.add('has-room');
     if (location.pathname === '/chat') history.replaceState({}, '', '/chat?room=' + encodeURIComponent(id));
-    document.getElementById('chatMessages').replaceChildren();
-    const room = chatRooms.find(item => item.id === id);
+    const msgBox = document.getElementById('chatMessages');
+    msgBox.replaceChildren();
+    msgBox.setAttribute('aria-busy', 'true');
     document.getElementById('chatTitle').textContent = room ? chatDisplayName(room.name) : 'Chat';
-    document.getElementById('chatHeadAvatar')?.replaceChildren(...(room ? [chatAvatar(room.name, 'lg')] : []));
-    document.getElementById('chatMessages').dataset.empty = 'Belum ada pesan. Sapa dulu yuk!';
-    const mute = document.getElementById('chatMute'); mute.hidden = false; mute.setAttribute('aria-pressed', String(room?.muted)); mute.textContent = room?.muted ? 'Aktifkan bunyi' : 'Bisukan';
-    document.getElementById('chatBody').disabled = false; document.querySelector('#chatForm button').disabled = false;
-    try { const data = await chatRequest(`/rooms/${id}/messages`); if (chatRoom !== id) return;
-        data.messages.forEach(message => appendChatMessage(message)); chatHasMore = data.has_more;
-        document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
-        await catchUpChat(); await markChatRead(); await refreshChatRooms();
-    } catch (error) { chatError(error.message); }
+    document.getElementById('chatSubtitle').textContent = room ? (room.general ? 'Saluran umum tim IT' : 'Pesan langsung') : '';
+    document.getElementById('chatHeadAvatar').replaceChildren(...(room ? [chatAvatar(room.name, 'lg')] : []));
+    setChatEmptyState('Memuat pesan?', '');
+    updateChatMuteUI(room?.muted);
+    updateChatScrollButton();
+    const form = document.getElementById('chatForm');
+    const bodyEl = document.getElementById('chatBody');
+    form.hidden = false;
+    form.querySelector('button').disabled = true;
+    bodyEl.disabled = true;
+    bodyEl.value = chatDrafts.get(id) ?? '';
+    refreshChatRooms();
+    try {
+        const data = await chatRequest(`/rooms/${id}/messages`);
+        if (session !== chatSession) return;
+        data.messages.forEach(message => appendChatMessage(message));
+        chatHasMore = data.has_more;
+        chatOpening = false;
+        setChatEmptyState('Belum ada pesan', 'Kirim pesan pertama untuk memulai percakapan.');
+        msgBox.scrollTop = msgBox.scrollHeight;
+        bodyEl.disabled = false;
+        form.querySelector('button').disabled = false;
+        resizeChatInput();
+        await catchUpChat();
+        if (session === chatSession) await markChatRead();
+    } catch (error) {
+        if (session === chatSession) {
+            chatOpening = false;
+            setChatEmptyState('Pesan gagal dimuat', 'Pilih percakapan ini lagi untuk mencoba ulang.');
+            chatError(error.message);
+        }
+    } finally {
+        if (session === chatSession) msgBox.removeAttribute('aria-busy');
+    }
 }
-async function catchUpChat() {
-    if (!chatRoom) return;
-    const id = chatRoom;
-    try { let more; do { const result = await chatRequest(`/rooms/${id}/messages?after=${chatNewest}`); if (chatRoom !== id) return;
-        result.messages.forEach(message => appendChatMessage(message)); more = result.messages.length === 100;
-    } while (more); await markChatRead(); } catch (error) { chatError(error.message); }
+function catchUpChat() {
+    if (!chatRoom || chatOpening) return;
+    if (chatSync) return chatSync;
+    const id = chatRoom, session = chatSession;
+    chatSync = (async () => {
+        const box = document.getElementById('chatMessages');
+        try {
+            let more;
+            do {
+                const result = await chatRequest(`/rooms/${id}/messages?after=${chatNewest}`);
+                if (session !== chatSession) return;
+                const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+                result.messages.forEach(message => appendChatMessage(message));
+                if (nearBottom) box.scrollTop = box.scrollHeight;
+                more = result.messages.length === 100;
+            } while (more);
+            updateChatScrollButton();
+        } catch (error) {
+            if (session === chatSession) chatError(error.message);
+        }
+    })().finally(() => { if (session === chatSession) chatSync = null; });
+    return chatSync;
 }
 document.getElementById('chatMessages')?.addEventListener('scroll', async event => {
-    const el = event.currentTarget; if (el.scrollTop > 35 || !chatHasMore || chatLoading || !chatOldest) return;
-    chatLoading = true; const id = chatRoom, height = el.scrollHeight;
-    try { const result = await chatRequest(`/rooms/${id}/messages?before=${chatOldest}`); if (chatRoom !== id) return;
+    const el = event.currentTarget;
+    updateChatScrollButton();
+    if (el.scrollTop > 35 || !chatHasMore || chatLoading || !chatOldest) return;
+    chatLoading = true; const id = chatRoom, session = chatSession, height = el.scrollHeight, top = el.scrollTop;
+    try { const result = await chatRequest(`/rooms/${id}/messages?before=${chatOldest}`); if (session !== chatSession) return;
         result.messages.reverse().forEach(message => appendChatMessage(message, true)); chatHasMore = result.has_more;
-        el.scrollTop = el.scrollHeight - height;
-    } catch (error) { chatError(error.message); } finally { chatLoading = false; }
+        el.scrollTop = top + el.scrollHeight - height;
+    } catch (error) {
+        if (session === chatSession) chatError(error.message);
+    } finally {
+        if (session === chatSession) chatLoading = false;
+    }
+});
+document.getElementById('chatScrollBottom')?.addEventListener('click', () => {
+    const el = document.getElementById('chatMessages');
+    if (el) el.scrollTop = el.scrollHeight;
+});
+document.getElementById('chatBackBtn')?.addEventListener('click', () => {
+    closeChatRoom();
+    history.replaceState({}, '', '/chat');
+    refreshChatRooms();
+    document.getElementById('chatListTitle').focus({preventScroll: true});
+});
+document.getElementById('chatBody')?.addEventListener('input', event => {
+    if (chatRoom) chatDrafts.set(chatRoom, event.currentTarget.value);
+    resizeChatInput();
+});
+document.getElementById('chatBody')?.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        document.getElementById('chatForm')?.requestSubmit();
+    }
 });
 document.getElementById('chatForm')?.addEventListener('submit', async event => {
     event.preventDefault(); if (!chatRoom) return;
     const input = document.getElementById('chatBody'), body = input.value.trim(), button = event.currentTarget.querySelector('button'); if (!body || button.disabled) return;
+    const room = chatRoom, session = chatSession, draft = input.value;
     button.disabled = true;
-    try { const result = await chatRequest(`/rooms/${chatRoom}/messages`, 'POST', {body}); input.value = ''; appendChatMessage(result.message); await markChatRead();
-        const el = document.getElementById('chatMessages'); el.scrollTop = el.scrollHeight;
-    } catch (error) { chatError(error.message); } finally { button.disabled = false; }
+    chatError('');
+    try {
+        await chatRequest(`/rooms/${room}/messages`, 'POST', {body});
+        if (chatDrafts.get(room) === draft) chatDrafts.delete(room);
+        if (session !== chatSession) {
+            refreshChatRooms();
+            return;
+        }
+        if (input.value === draft) input.value = '';
+        resizeChatInput();
+        await chatSync;
+        if (session !== chatSession) return;
+        await catchUpChat();
+        if (session !== chatSession) return;
+        const el = document.getElementById('chatMessages');
+        el.scrollTop = el.scrollHeight;
+        updateChatScrollButton();
+        await markChatRead();
+    } catch (error) {
+        if (session === chatSession) chatError(error.message);
+    } finally {
+        if (session === chatSession) button.disabled = false;
+    }
 });
-let searchTimer;
+function showChatSearchStatus(results, message) {
+    const status = document.createElement('div');
+    status.className = 'chat-search-empty';
+    status.textContent = message;
+    results.replaceChildren(status);
+}
+
+let searchTimer, searchVersion = 0;
 document.getElementById('chatSearch')?.addEventListener('input', event => {
-    clearTimeout(searchTimer); const q = event.target.value.trim(), results = document.getElementById('chatSearchResults'); results.replaceChildren();
+    clearTimeout(searchTimer);
+    const version = ++searchVersion;
+    const q = event.target.value.trim(), results = document.getElementById('chatSearchResults'); results.replaceChildren();
+    const clearBtn = document.getElementById('chatSearchClear'); if (clearBtn) clearBtn.hidden = !event.target.value.length;
     if (q.length < 2) return;
-    searchTimer = setTimeout(async () => { try { const data = await chatRequest('/users?q=' + encodeURIComponent(q)); if (document.getElementById('chatSearch').value.trim() !== q) return;
-        data.users.forEach(user => { const button = document.createElement('button'), meta = document.createElement('span'), strong = document.createElement('strong'), nip = document.createElement('span');
-            meta.className = 'chat-user-meta'; strong.textContent = chatDisplayName(user.name); nip.textContent = `NIP ${user.nip}`; meta.append(strong, nip);
-            button.title = user.name; button.append(chatAvatar(user.name), meta);
-            button.addEventListener('click', async () => { try { const room = await chatRequest(`/private/${user.id}`, 'POST'); await refreshChatRooms(); await openChatRoom(room.room); results.replaceChildren(); } catch (error) { chatError(error.message); } }); results.append(button);
-        }); } catch (error) { chatError(error.message); } }, 250);
+    searchTimer = setTimeout(async () => { try { const data = await chatRequest('/users?q=' + encodeURIComponent(q)); if (version !== searchVersion) return;
+        if (!data.users.length) {
+            showChatSearchStatus(results, 'Tidak ada rekan yang cocok');
+            return;
+        }
+        data.users.forEach(user => { const button = document.createElement('button'), meta = document.createElement('span'), strong = document.createElement('strong'), nip = document.createElement('span'), action = document.createElement('span');
+            button.type = 'button'; meta.className = 'chat-user-meta'; strong.textContent = chatDisplayName(user.name); nip.textContent = `NIP ${user.nip}`; meta.append(strong, nip);
+            action.className = 'chat-search-action'; action.textContent = 'Chat';
+            button.title = user.name; button.append(chatAvatar(user.name), meta, action);
+            button.addEventListener('click', async () => {
+                const session = chatSession;
+                button.disabled = true;
+                try {
+                    const room = await chatRequest(`/private/${user.id}`, 'POST');
+                    const rooms = await refreshChatRooms();
+                    if (version !== searchVersion || session !== chatSession) return;
+                    results.replaceChildren();
+                    document.getElementById('chatSearch').value = '';
+                    if (clearBtn) clearBtn.hidden = true;
+                    await openChatRoom(room.room, rooms?.find(item => item.id === room.room) ?? {name: user.name});
+                } catch (error) {
+                    if (version === searchVersion && session === chatSession) showChatSearchStatus(results, error.message);
+                } finally {
+                    button.disabled = false;
+                }
+            });
+            results.append(button);
+        });
+    } catch (error) {
+        if (version === searchVersion) showChatSearchStatus(results, error.message);
+    } }, 250);
+});
+document.getElementById('chatSearchClear')?.addEventListener('click', () => {
+    clearTimeout(searchTimer);
+    searchVersion++;
+    const input = document.getElementById('chatSearch'), results = document.getElementById('chatSearchResults'), clearBtn = document.getElementById('chatSearchClear');
+    if (input) { input.value = ''; input.focus(); }
+    if (results) results.replaceChildren();
+    if (clearBtn) clearBtn.hidden = true;
 });
 document.getElementById('chatMute')?.addEventListener('click', async () => { const room = chatRooms.find(item => item.id === chatRoom); if (!room) return;
     try { await chatRequest(`/rooms/${room.id}/mute`, 'PATCH', {muted:!room.muted}); await refreshChatRooms();
-        const updated = chatRooms.find(item => item.id === chatRoom); document.getElementById('chatMute').textContent = updated.muted ? 'Aktifkan bunyi' : 'Bisukan';
-        document.getElementById('chatMute').setAttribute('aria-pressed', String(updated.muted));
+        if (chatRoom === room.id) updateChatMuteUI(!room.muted);
     } catch (error) { chatError(error.message); }
 });
 function attachChatEcho() {
@@ -278,8 +518,12 @@ function attachChatEcho() {
             if (!message) return;
             if (isVisibleChatRoom(message.room_id)) {
                 await claimChatNotification(message.id);
-                appendChatMessage(message); document.getElementById('chatMessages').scrollTop = document.getElementById('chatMessages').scrollHeight;
-                await markChatRead(); return;
+                await chatSync;
+                if (isVisibleChatRoom(message.room_id)) {
+                    await catchUpChat();
+                    if (isVisibleChatRoom(message.room_id)) await markChatRead();
+                }
+                return;
             }
             if (document.hidden || !document.hasFocus()) {
                 chatNotifyChannel?.postMessage({type:'probe'});
@@ -291,21 +535,20 @@ function attachChatEcho() {
     };
     chatEcho.private(`itflow.chat.user.${window.itflowChatConfig.userId}`).listen('.chat.message', receive);
     chatEcho.private('itflow.chat.general').listen('.chat.message', receive);
-    chatEcho.connector.pusher.connection.bind('connected', () => { refreshChatRooms(); if (chatRoom) catchUpChat(); announceVisibleChat(); });
+    chatEcho.connector.pusher.connection.bind('connected', () => { refreshChatRooms(); if (chatRoom) Promise.resolve(catchUpChat()).then(markChatRead); announceVisibleChat(); });
 }
 window.addEventListener('itflow-echo-ready', attachChatEcho);
-document.addEventListener('visibilitychange', () => { announceVisibleChat(); if (!document.hidden) { refreshChatRooms(); if (chatRoom) catchUpChat(); } });
-window.addEventListener('focus', () => { announceVisibleChat(); if (chatRoom) catchUpChat(); });
+document.addEventListener('visibilitychange', () => { announceVisibleChat(); if (!document.hidden) { refreshChatRooms(); if (chatRoom) Promise.resolve(catchUpChat()).then(markChatRead); } });
+window.addEventListener('focus', () => { announceVisibleChat(); if (chatRoom) Promise.resolve(catchUpChat()).then(markChatRead); });
 window.addEventListener('blur', announceVisibleChat);
 window.addEventListener('pagehide', () => chatNotifyChannel?.postMessage({type:'closed', tab:chatTabId}));
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('DOMContentLoaded', () => {
     const permission = document.createElement('button'); permission.type = 'button';
     permission.textContent = 'Aktifkan notifikasi desktop'; permission.className = 'chat-notification-permission';
     permission.hidden = !('Notification' in window) || Notification.permission !== 'default';
     permission.addEventListener('click', async () => { await Notification.requestPermission(); permission.hidden = true; });
     document.querySelector('.chat-search')?.before(permission);
     document.getElementById('chatHeaderBadge')?.addEventListener('click', () => showChatWorkspace());
-    await refreshChatRooms(); attachChatEcho();
-    const room = Number(new URLSearchParams(location.search).get('room'));
-    if (location.pathname === '/chat' && chatRooms.some(item => item.id === room)) openChatRoom(room);
+    attachChatEcho();
+    if (location.pathname !== '/chat') refreshChatRooms();
 });

@@ -72,6 +72,7 @@ class ItFlowBoardTest extends TestCase
 
     public function test_atl_and_manager_it_share_access_but_have_distinct_badges(): void
     {
+        config(['itflow.cross_team_reader_id' => null, 'itflow.export_reader_id' => null]);
         $atl = $this->user('atl', '0000000201');
         $manager = $this->user('manager_it', '0000000202');
         $tl = $this->user('tl', '0000000203');
@@ -80,13 +81,20 @@ class ItFlowBoardTest extends TestCase
         foreach ([$atl, $manager] as $admin) {
             $this->actingAs($admin)->get('/board')->assertOk()
                 ->assertSee('navDashboardBtn')->assertSee('Manajemen User')
+                ->assertSee("if (!itflowData.canExport) {", false)
                 ->assertSee($admin->role === 'atl' ? 'Area Team Leader (ATL)' : 'Manager IT');
             $this->get('/dashboard')->assertOk()->assertSee('dashboardPeriods');
             $this->getJson('/dashboard/api')->assertOk();
             $this->getJson('/board/api/users')->assertOk();
             $this->get('/board/api/export')->assertOk();
+            $this->getJson('/board/api/export?period=all&preview=1')->assertOk();
             $this->getJson('/board/api/meta')->assertOk()->assertJsonFragment(['role' => 'manager_it']);
         }
+
+        $this->actingAs($manager)->postJson('/board/api/users', [
+            'name' => 'Manager Created Staff', 'nip' => '0000000206', 'role' => 'it_staff',
+            'password' => 'password123', 'assignment_mode' => 'atl', 'tl_ids' => [],
+        ])->assertCreated();
 
         $created = $this->actingAs($atl)->postJson('/board/api/users', [
             'name' => 'New Manager IT', 'nip' => '0000000205', 'role' => 'manager_it',

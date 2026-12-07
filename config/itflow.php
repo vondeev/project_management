@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'cross_team_reader_id' => env('ITFLOW_CROSS_TEAM_READER_ID'),
+    'export_reader_id' => env('ITFLOW_EXPORT_READER_ID'),
     'project_health_at_risk_threshold' => (float) env('ITFLOW_PROJECT_HEALTH_AT_RISK_THRESHOLD', 10),
     'kpi' => [
         'max_rows' => 10000,

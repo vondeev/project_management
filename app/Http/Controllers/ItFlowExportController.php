@@ -22,18 +22,21 @@ class ItFlowExportController extends Controller
 {
     public function __invoke(Request $request)
     {
-        abort_unless($request->user()->canManageItflow(), 403);
+        abort_unless($request->user()->canExportItflow(), 403);
         $data = $request->validate([
             'period' => ['nullable', Rule::in(['1d', '7d', '30d', 'all', 'custom'])],
             'project' => ['nullable', Rule::exists('projects', 'prefix')],
+            'pic' => ['nullable', 'integer', Rule::exists('users', 'id')],
             'preview' => ['nullable', 'boolean'],
         ]);
         $period = $data['period'] ?? '7d';
         $project = $data['project'] ?? null;
+        $selectedPic = $data['pic'] ?? null;
         $projects = DB::table('projects')->orderBy('id')->get()->keyBy('id');
         $subProjects = DB::table('sub_projects')->orderBy('id')->get()->keyBy('id');
         $users = DB::table('users')->orderBy('id')->get()->keyBy('id');
         $tasks = Task::query()->visibleTo($request->user())
+            ->when($selectedPic, fn ($query) => $query->where('tasks.assignee_id', $selectedPic))
             ->when($project, fn ($query) => $query->whereIn('tasks.project_id', $projects->where('prefix', $project)->pluck('id')))
             ->when($period === 'custom', fn ($query) => BoardDateRange::apply($query, $request))
             ->when(! in_array($period, ['all', 'custom']), fn ($query) => $query->where('tasks.created_at', '>=', now()->subDays((int) $period)))

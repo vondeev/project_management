@@ -67,13 +67,14 @@ class ItFlowChatTest extends TestCase
         $this->actingAs($second)->getJson('/chat/api/rooms')->assertRedirect('/login');
     }
 
-    public function test_chat_view_uses_board_shell_for_every_active_role(): void
+    public function test_chat_ui_is_hidden_without_deleting_chat_data(): void
     {
         foreach (['manager_it', 'atl', 'tl', 'it_staff'] as $index => $role) {
             $user = $this->member('000000110'.($index + 1), $role);
-            $this->actingAs($user)->get('/chat')->assertOk()
-                ->assertSee('id="navChatBtn"', false)->assertSee('id="itflowChat"', false)
-                ->assertSee('id="chatUnreadBadge"', false)->assertSee('id="chatNotice"', false);
+            $this->actingAs($user)->get('/chat')->assertRedirect('/board');
+            $this->get('/board')->assertOk()
+                ->assertDontSee('id="navChatBtn"', false)->assertDontSee('id="itflowChat"', false)
+                ->assertDontSee('itflow/chat.js')->assertDontSee('itflow-chat.js');
         }
     }
 
