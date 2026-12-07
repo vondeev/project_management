@@ -1,5 +1,5 @@
 #managementReportsView[hidden], #managementReportsView [hidden] { display: none !important; }
-body.report-mode #atlDashboard, body.report-mode #itflowChat, body.report-mode #itflowChat ~ .shrink-0, body.report-mode #itflowChat ~ main, body.report-mode .pp-panel, body.report-mode .ms-panel, body.report-mode .uat-panel { display: none !important; }
+body.report-mode #atlDashboard, body.report-mode #itflowChat, body.report-mode #itflowBoardToolbar, body.report-mode #itflowBoardContent, body.report-mode .pp-panel, body.report-mode .ms-panel, body.report-mode .uat-panel { display: none !important; }
 body.report-mode #activeScopeBoardBadge, body.report-mode #activeScopeSubSep, body.report-mode #activeScopeSubBadge { display: none !important; }
 #managementReportsView { --mr-text: #1e293b; --mr-muted: #64748b; --mr-blue: #2563eb; --mr-green: #0f766e; --mr-amber: #a16207; --mr-red: #be123c; flex: 1; min-width: 0; overflow: auto; padding: 22px clamp(14px, 2.4vw, 30px) 34px; background: var(--sns-main-bg, #f8fafc); color: var(--mr-text); font-family: 'Plus Jakarta Sans', sans-serif; font-size: 12px; }
 html.dark #managementReportsView { --mr-text: #e2e8f0; --mr-muted: #94a3b8; --mr-blue: #93c5fd; --mr-green: #5eead4; --mr-amber: #fcd34d; --mr-red: #fda4af; }

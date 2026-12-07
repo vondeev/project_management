@@ -129,6 +129,9 @@ class ManagementReportTest extends TestCase
                 ->assertSee('id="navAllBoardsBtn"', false)
                 ->assertSee('id="sidebarProjectTree"', false)
                 ->assertSee('id="managementReportsView"', false)
+                ->assertSee('id="itflowBoardToolbar"', false)
+                ->assertSee('id="itflowBoardContent"', false)
+                ->assertSee('itflow/management-reports.css')
                 ->assertSee('Chat');
         }
         foreach ([$this->user(), $this->user('tl')] as $member) {

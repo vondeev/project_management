@@ -628,15 +628,9 @@ initSortable = function () {
                         const unfinished = task.subtasks.filter(s => !s.done).length;
                         if (unfinished) showToast(`Perhatian: Masih ada ${unfinished} sub-task yang belum selesai pada ${task.code}.`, 'warning');
                     }
-<<<<<<< HEAD
-                    task.status = updated.status;
-                    renderBoard(); renderSidebarProjectTree(); initSortable();
-                } catch (error) { renderBoard(); initSortable(); showToast(error.message, 'error'); }
-=======
                     tasks[tasks.findIndex(item => item.id === task.id)] = toPrototypeTask(updated);
                     renderBoard(); renderSidebarProjectTree();
                 } catch (error) { renderBoard(); showToast(error.message, 'error'); }
->>>>>>> 4f385b7f78d79c9783338c12e84910f6ee031aed
             }});
         sortableInstances.push(instance);
     });
