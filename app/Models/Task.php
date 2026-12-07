@@ -64,6 +64,15 @@ class Task extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
+        if ($user->canReadAllItflowTasks()) {
+            return $query;
+        }
+
+        return $query->manageableBy($user);
+    }
+
+    public function scopeManageableBy(Builder $query, User $user): Builder
+    {
         if ($user->canManageItflow()) {
             return $query;
         }
