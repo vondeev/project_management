@@ -64,20 +64,9 @@ class Task extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-<<<<<<< HEAD
-        if ($user->canReadAllItflowTasks()) return $query;
-
-        return $query->manageableBy($user);
-    }
-
-    public function scopeManageableBy(Builder $query, User $user): Builder
-    {
-        if ($user->canManageItflow()) return $query;
-=======
         if ($user->canManageItflow()) {
             return $query;
         }
->>>>>>> 4f385b7f78d79c9783338c12e84910f6ee031aed
 
         return match ($user->role) {
             'tl' => $query->where(fn (Builder $tasks) => $tasks->where('tasks.assignee_id', $user->id)

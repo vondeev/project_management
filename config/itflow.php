@@ -1,10 +1,6 @@
 <?php
 
 return [
-<<<<<<< HEAD
-    'cross_team_reader_id' => env('ITFLOW_CROSS_TEAM_READER_ID'),
-    'export_reader_id' => env('ITFLOW_EXPORT_READER_ID'),
-=======
     'project_health_at_risk_threshold' => (float) env('ITFLOW_PROJECT_HEALTH_AT_RISK_THRESHOLD', 10),
     'kpi' => [
         'max_rows' => 10000,
@@ -18,5 +14,4 @@ return [
             'uat_completion' => ['operator' => '=', 'value' => 100, 'label' => 'Draft target'],
         ],
     ],
->>>>>>> 4f385b7f78d79c9783338c12e84910f6ee031aed
 ];
