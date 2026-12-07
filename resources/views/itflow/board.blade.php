@@ -2636,13 +2636,510 @@
             background-image: none !important;
         }
 
-        html:not(.dark) body::before {
-            background:
-                radial-gradient(44% 40% at 10% 12%, rgba(120, 215, 190, .5), transparent 72%),
-                radial-gradient(42% 42% at 88% 8%, rgba(160, 140, 235, .45), transparent 72%),
-                radial-gradient(46% 42% at 72% 94%, rgba(120, 200, 240, .45), transparent 72%),
-                radial-gradient(38% 38% at 6% 90%, rgba(240, 165, 215, .36), transparent 72%) !important;
-        }
+    html.dark body header.h-14 :is(h1, h2) {
+        color: #f4f6ff !important;
+    }
+}
+
+html:is(.dark,:not(.dark)) body #itflowBoardToolbar,
+html:is(.dark,:not(.dark)) body div[class*="bg-white/80"][class*="border-b"] {
+    background-color: var(--sns-toolbar-bg) !important;
+    border-bottom: 1px solid var(--sns-toolbar-border) !important;
+}
+
+html:not(.dark) body #searchInput {
+    background-color: #fff !important;
+    border: 1.5px solid #c3c9e4 !important;
+    color: var(--au-ink) !important;
+    font-weight: 600;
+}
+
+html.dark body #searchInput {
+    background-color: #0f1630 !important;
+    border: 1.5px solid #33406e !important;
+    color: #f1f4ff !important;
+    font-weight: 600;
+}
+
+html:not(.dark) body div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"] {
+    background: #e4e7f6 !important;
+    border: 1px solid #cfd4ea !important;
+}
+
+html.dark body div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"] {
+    background: #141b38 !important;
+    border: 1px solid #2a3358 !important;
+}
+
+html:not(.dark) body .time-filter-btn {
+    color: #3e4568;
+    font-weight: 600;
+}
+
+html:not(.dark) body .time-filter-btn[class~="bg-white"] {
+    background: #fff !important;
+    color: var(--au-ink) !important;
+    font-weight: 700;
+    box-shadow: 0 1px 3px rgba(30, 35, 90, .2), inset 0 0 0 1px #c3c9e4 !important;
+}
+
+html.dark body .time-filter-btn[class~="bg-white"] {
+    background: #2a3466 !important;
+    color: #fff !important;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px #4a5694 !important;
+}
+
+/* ── 12.4 Sidebar: item tegas ──────────────────────────────── */
+html:not(.dark) body #appSidebar {
+    border-right: 1px solid #c3c9e4 !important;
+}
+
+html:is(.dark,:not(.dark)) body #navAllBoardsBtn,
+html:is(.dark,:not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"] {
+    font-weight: 700 !important;
+    border: 1px solid transparent !important;
+}
+
+html:not(.dark) body #navAllBoardsBtn:hover,
+html:not(.dark) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):hover {
+    background-color: #fff !important;
+    border-color: #cfd4ea !important;
+}
+
+html:not(.dark) body #appSidebar [class*="text-\[10px\]"][class*="uppercase"],
+html:not(.dark) body #appSidebar .block.text-\[10px\] {
+    color: #4c5580 !important;
+    font-weight: 700 !important;
+}
+
+/* ── 12.5 Kolom: panel tint pekat + header berpita ─────────── */
+html:not(.dark) body main .grid>div:has(> div > #col-todo) {
+    background-color: rgba(222, 214, 250, .84) !important;
+}
+
+html:not(.dark) body main .grid>div:has(> div > #col-in_progress) {
+    background-color: rgba(200, 230, 248, .84) !important;
+}
+
+html:not(.dark) body main .grid>div:has(> div > #col-done) {
+    background-color: rgba(200, 238, 226, .86) !important;
+}
+
+html.dark body main .grid>div:has(> div > #col-todo) {
+    background-color: rgba(125, 105, 205, .2) !important;
+}
+
+html.dark body main .grid>div:has(> div > #col-in_progress) {
+    background-color: rgba(70, 150, 200, .2) !important;
+}
+
+html.dark body main .grid>div:has(> div > #col-done) {
+    background-color: rgba(60, 170, 140, .2) !important;
+}
+
+html:not(.dark) body main .grid>div:has(> div > .kanban-column) {
+    border: 1px solid color-mix(in srgb, var(--col-accent) 55%, #ffffff) !important;
+}
+
+html.dark body main .grid>div:has(> div > .kanban-column) {
+    border: 1px solid color-mix(in srgb, var(--col-accent) 38%, #0c1020) !important;
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"]>div:first-child {
+    background: color-mix(in srgb, var(--col-accent) 24%, transparent) !important;
+    border-bottom: 1px solid color-mix(in srgb, var(--col-accent) 50%, transparent) !important;
+    padding-top: .7rem;
+    padding-bottom: .7rem;
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] h2,
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"]:hover h2 {
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: var(--au-ink) !important;
+}
+
+html.dark body main .grid>div[class*="rounded-2xl"] h2,
+html.dark body main .grid>div[class*="rounded-2xl"]:hover h2 {
+    color: #f1f4ff !important;
+}
+
+/* hitungan = pil solid, teks putih */
+html:is(.dark,:not(.dark)) body #count-todo,
+html:is(.dark,:not(.dark)) body #count-in_progress,
+html:is(.dark,:not(.dark)) body [id^="count-done"] {
+    color: #fff !important;
+    font-weight: 700 !important;
+    min-width: 24px;
+    text-align: center;
+}
+
+html:is(.dark,:not(.dark)) body #count-todo {
+    background: #6f5ed0 !important;
+}
+
+html:is(.dark,:not(.dark)) body #count-in_progress {
+    background: #2282b3 !important;
+}
+
+html:is(.dark,:not(.dark)) body [id^="count-done"] {
+    background: #238a68 !important;
+}
+
+/* tombol + kolom: kotak solid, terisi warna kolom saat hover */
+html:not(.dark) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] {
+    background: #fff !important;
+    border: 1px solid color-mix(in srgb, var(--col-accent) 65%, #ffffff) !important;
+    color: var(--au-ink) !important;
+}
+
+html.dark body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] {
+    background: #222b52 !important;
+    border: 1px solid color-mix(in srgb, var(--col-accent) 50%, #222b52) !important;
+    color: #eef1ff !important;
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] {
+    width: 30px;
+    height: 30px;
+    padding: 0 !important;
+    display: inline-grid;
+    place-items: center;
+    border-radius: 10px !important;
+    transition: background-color .15s, color .15s, transform .15s !important;
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"]:hover {
+    background: var(--col-accent) !important;
+    color: #fff !important;
+    transform: translateY(-1px);
+}
+
+html:is(.dark,:not(.dark)) body main .grid>div[class*="rounded-2xl"] button[onclick^="openCreateModal"] svg {
+    color: inherit !important;
+}
+
+/* ── 12.6 Kartu: solid, border jelas, strip status di kiri ─── */
+#col-todo {
+    --stripe: #8b7be0;
+}
+
+#col-in_progress {
+    --stripe: #3fa3da;
+}
+
+#col-done {
+    --stripe: #3bb08b;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) {
+    border-radius: 14px !important;
+    background-color: var(--sns-card-bg) !important;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]) {
+    border-width: 1px !important;
+    border-color: var(--sns-card-border) !important;
+    box-shadow: var(--sns-card-shadow);
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]):hover {
+    border-color: var(--sns-card-border-hover) !important;
+    box-shadow: var(--sns-card-shadow-hover) !important;
+}
+
+/* strip status permanen (blade: ::before, prototype: inset shadow) */
+.kanban-task-card::before {
+    opacity: 1 !important;
+    transform: none !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 5px !important;
+    border-radius: 14px 0 0 14px !important;
+    box-shadow: none !important;
+    background: var(--stripe, #8b7be0) !important;
+}
+
+html:is(.dark,:not(.dark)) body .kanban-column>[data-id]:not(.kanban-task-card):not([class*="border-rose"]) {
+    box-shadow: inset 5px 0 0 var(--stripe, #8b7be0), var(--sns-card-shadow) !important;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) h3 {
+    color: var(--au-ink) !important;
+    font-weight: 700 !important;
+    font-size: 13.5px !important;
+    line-height: 1.4 !important;
+}
+
+html.dark body :is(.kanban-task-card, .kanban-column>[data-id]) h3 {
+    color: #f4f6ff !important;
+}
+
+html:is(.dark,:not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) .font-mono {
+    font-weight: 700;
+}
+
+html:not(.dark) body :is(.kanban-task-card, .kanban-column>[data-id]) [class*="border-t"] {
+    border-color: #dde0f1 !important;
+}
+
+html.dark body :is(.kanban-task-card, .kanban-column>[data-id]) [class*="border-t"] {
+    border-color: #2a3358 !important;
+}
+
+/* progres sub-task lebih tebal & jelas */
+html:not(.dark) body .kanban-column .h-1\.5 {
+    height: 6px;
+    background-color: #e1e4f4;
+}
+
+html.dark body .kanban-column .h-1\.5 {
+    height: 6px;
+    background-color: #26305a;
+}
+
+/* ── 12.7 Modal & form: panel solid, pita aurora di atas ───── */
+html:is(.dark,:not(.dark)) body dialog.board-modal[open],
+html:is(.dark,:not(.dark)) body [class*="shadow-2xl"][class*="rounded-2xl"] {
+    border: 1px solid var(--sns-modal-border) !important;
+    border-radius: 16px !important;
+    background: linear-gradient(90deg, #4fc2a6, #5aa9e6, #8b7be0, #d986c8) top left / 100% 4px no-repeat, var(--sns-modal-bg) !important;
+    box-shadow: 0 30px 70px -20px rgba(40, 40, 120, .5), 0 2px 8px rgba(0, 0, 0, .1) !important;
+}
+
+html:not(.dark) body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    background-color: #fff;
+    border: 1.5px solid #c3c9e4;
+    border-radius: 10px;
+}
+
+html.dark body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    border: 1.5px solid #33406e;
+    border-radius: 10px;
+}
+
+html:not(.dark) body dialog.board-modal footer button:not(.primary) {
+    background: #fff !important;
+    border: 1.5px solid #c3c9e4 !important;
+    color: var(--au-ink) !important;
+    font-weight: 600;
+}
+
+html:not(.dark) body dialog.board-modal footer button:not(.primary):hover {
+    background: #f1f2fb !important;
+}
+
+html.dark body dialog.board-modal footer button:not(.primary) {
+    background: #1b2344 !important;
+    border: 1.5px solid #323d6c !important;
+    color: #eef1ff !important;
+    font-weight: 600;
+}
+
+html.dark body dialog.board-modal footer button:not(.primary):hover {
+    background: #26305a !important;
+}
+
+/* ── 12.8 Badge ────────────────────────────────────────────── */
+html:is(.dark,:not(.dark)) body :is(#activeRolePill, #activeScopeBoardBadge) {
+    font-weight: 700 !important;
+}
+
+/* Popup Board: one visual language for native dialogs and workspace overlays. */
+html body :is(dialog.board-modal, #detailModal > div, #newBoardModal > div, #exportModal > div) {
+    border: 1px solid var(--sns-modal-border) !important;
+    border-radius: 18px !important;
+    background: linear-gradient(90deg, #4fc2a6, #5aa9e6, #8b7be0, #d986c8) top left / 100% 4px no-repeat, var(--sns-modal-bg) !important;
+    color: var(--sns-sidebar-text);
+    box-shadow: 0 28px 68px -20px rgba(22, 37, 92, .42), 0 2px 12px rgba(22, 37, 92, .12) !important;
+}
+html.dark body :is(dialog.board-modal, #detailModal > div, #newBoardModal > div, #exportModal > div) {
+    color: #e2e8f0;
+    box-shadow: 0 28px 72px -18px rgba(0, 0, 0, .75), 0 0 0 1px rgba(148, 163, 184, .06) !important;
+}
+html body dialog.board-modal > header,
+html body :is(#detailModal, #newBoardModal, #exportModal) > div > div:first-child[class*="border-b"] {
+    background-color: var(--sns-modal-header-bg) !important;
+    border-bottom-color: var(--sns-modal-border) !important;
+}
+html body dialog.board-modal > header { padding: 18px 22px; }
+html body dialog.board-modal > header h2 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+html body dialog.board-modal > header button {
+    display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+    border: 1px solid var(--sns-modal-border); border-radius: 9px;
+    background: var(--sns-modal-bg); color: inherit; font-size: 21px; line-height: 1;
+    transition: background-color .15s ease, transform .15s ease;
+}
+html body dialog.board-modal > header button:hover { background: var(--sns-sidebar-hover); transform: rotate(90deg); }
+html body .board-confirm .confirm-body { gap: 14px; padding: 22px; font-size: 13px; line-height: 1.6; }
+html body .board-confirm .confirm-body p { margin: 0; }
+html body .board-confirm .confirm-body strong { color: var(--sns-sidebar-active); overflow-wrap: anywhere; }
+html body .board-confirm .confirm-impact { padding: 12px 14px; border: 1px solid rgba(225, 29, 72, .19); border-radius: 10px; }
+html body .board-confirm .confirm-actions { padding: 15px 22px; background: var(--sns-modal-header-bg); border-top-color: var(--sns-modal-border); }
+html body .board-confirm .confirm-actions button { min-height: 38px; padding: 8px 15px; font-size: 12px; cursor: pointer; }
+html body .board-confirm .confirm-actions button:not(.danger):hover { background: var(--sns-sidebar-hover); border-color: var(--sns-input-focus-border); }
+html body .board-confirm .confirm-actions .danger { background: linear-gradient(180deg, #e11d48, #be123c) !important; border-color: #be123c !important; color: #fff !important; }
+html body .board-confirm .confirm-actions .danger:hover:not(:disabled) { background: #9f1239 !important; }
+html body dialog.board-modal::backdrop { background: var(--sns-backdrop); backdrop-filter: blur(6px); }
+html body :is(#detailModal, #newBoardModal, #exportModal) { backdrop-filter: blur(6px); }
+html body :is(#detailModal:not(.hidden) > div, #newBoardModal:not(.hidden) > div, #exportModal:not(.hidden) > div) {
+    animation: sns-popup-enter .2s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes sns-popup-enter { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+    html body :is(#detailModal:not(.hidden) > div, #newBoardModal:not(.hidden) > div, #exportModal:not(.hidden) > div) { animation: none !important; }
+    html body dialog.board-modal > header button { transition: none; }
+}
+
+/* SweetAlert results, scoped separately from the Board dialogs. */
+.swal2-popup.sns-swal-popup {
+    --sns-alert-accent: #3d55c9;
+    box-sizing: border-box;
+    width: min(380px, calc(100vw - 32px));
+    padding: 26px 25px 30px;
+    border: 1px solid var(--sns-modal-border);
+    border-radius: 18px;
+    background: linear-gradient(90deg, #4fc2a6, #5aa9e6, #8b7be0, #d986c8) top left / 100% 4px no-repeat, var(--sns-modal-bg);
+    color: #16255c;
+    box-shadow: 0 28px 70px -24px rgba(22, 37, 92, .45), 0 4px 18px rgba(22, 37, 92, .12);
+    font-family: 'Plus Jakarta Sans', sans-serif;
+}
+html.dark .swal2-popup.sns-swal-popup {
+    color: #e2e8f0;
+    box-shadow: 0 28px 70px -20px rgba(0, 0, 0, .7);
+}
+.sns-swal-popup.swal2-icon-success { --sns-alert-accent: #059669; }
+.sns-swal-popup.swal2-icon-error { --sns-alert-accent: #e11d48; }
+.sns-swal-popup.swal2-icon-warning { --sns-alert-accent: #d97706; }
+.sns-swal-popup .swal2-icon { margin: 7px auto 15px; transform: scale(.82); }
+.sns-swal-popup .swal2-icon:has(.sns-swal-symbol) {
+    width: 68px; height: 68px; margin: 3px auto 17px; transform: none;
+    border: 1px solid rgba(5, 150, 105, .2); background: #ecfdf5;
+    color: #059669; box-shadow: 0 9px 22px rgba(5, 150, 105, .12);
+    animation: sns-swal-icon-in .38s cubic-bezier(.2, .8, .2, 1.2) both;
+}
+.sns-swal-popup .sns-swal-icon-wrap { position: relative; display: grid; place-items: center; width: 68px; height: 68px; }
+.sns-swal-popup .sns-swal-spinner {
+    position: absolute; inset: -6px; width: 80px; height: 80px;
+    fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
+    opacity: .8; transform-origin: center; animation: sns-swal-spin 1s linear infinite !important;
+}
+.sns-swal-popup .swal2-icon:has(.sns-swal-trash) {
+    border-color: rgba(225, 29, 72, .2); background: #fff1f2;
+    color: #e11d48; box-shadow: 0 9px 22px rgba(225, 29, 72, .12);
+}
+html.dark .sns-swal-popup .swal2-icon:has(.sns-swal-symbol) { background: #052e29; color: #6ee7b7; }
+html.dark .sns-swal-popup .swal2-icon:has(.sns-swal-trash) { background: #4c0519; color: #fda4af; }
+.sns-swal-popup .sns-swal-symbol { width: 34px; height: 34px; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.sns-swal-popup .sns-swal-symbol:not(.sns-swal-trash) path {
+    stroke-dasharray: 18; stroke-dashoffset: 18; animation: sns-swal-check .4s ease-out .23s forwards;
+}
+.sns-swal-popup .sns-swal-trash { animation: sns-swal-trash-in .42s ease-out .15s both; }
+html body .board-confirm .confirm-actions button.is-busy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+html body .board-confirm .confirm-actions button.is-busy::before {
+    content: ''; width: 14px; height: 14px; flex: none;
+    border: 2px solid rgba(255, 255, 255, .45); border-top-color: #fff;
+    border-radius: 50%; animation: sns-swal-spin .7s linear infinite;
+}
+.sns-swal-popup .sns-swal-title { padding: 0; font-size: 19px; font-weight: 800; letter-spacing: -.03em; line-height: 1.3; color: inherit; }
+.sns-swal-popup .sns-swal-message { margin: 9px 0 0; padding: 0; font-size: 13px; line-height: 1.6; color: #52628b; overflow-wrap: anywhere; }
+html.dark .sns-swal-popup .sns-swal-message { color: #aebcda; }
+.sns-swal-popup.swal2-show { animation: sns-swal-in .2s cubic-bezier(.2, .8, .2, 1) both; }
+.sns-swal-popup.swal2-hide { animation: sns-swal-out .15s ease-in both; }
+@keyframes sns-swal-in { from { opacity: 0; transform: translateY(10px) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes sns-swal-out { to { opacity: 0; transform: translateY(6px) scale(.98); } }
+@keyframes sns-swal-spin { to { transform: rotate(360deg); } }
+@keyframes sns-swal-icon-in { from { opacity: 0; transform: scale(.65); } to { opacity: 1; transform: scale(1); } }
+@keyframes sns-swal-check { to { stroke-dashoffset: 0; } }
+@keyframes sns-swal-trash-in { from { opacity: 0; transform: translateY(-6px) rotate(-12deg); } to { opacity: 1; transform: translateY(0) rotate(0); } }
+@media (prefers-reduced-motion: reduce) {
+    /* .sns-swal-spinner sengaja TIDAK dimatikan di sini: ring 3 detik ini tetap berputar. */
+    .sns-swal-popup.swal2-show, .sns-swal-popup.swal2-hide { animation: none !important; }
+    .sns-swal-popup .swal2-icon:has(.sns-swal-symbol),
+    .sns-swal-popup .sns-swal-symbol,
+    .sns-swal-popup .sns-swal-symbol path,
+    html body .board-confirm .confirm-actions button.is-busy::before { animation: none !important; }
+    .sns-swal-popup .sns-swal-symbol:not(.sns-swal-trash) path { stroke-dashoffset: 0; }
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   13. TOOLBAR AURORA — pita gradien lembut di area filter/search,
+   grup filter berupa kaca putih agar menonjol, pilihan aktif = gradien.
+═══════════════════════════════════════════════════════════════ */
+html:is(.dark, :not(.dark)) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) {
+    position: relative;
+}
+
+html:not(.dark) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) {
+    background-color: rgba(255, 255, 255, .6) !important;
+    background-image: linear-gradient(100deg,
+            rgba(138, 216, 195, .5) 0%,
+            rgba(140, 201, 236, .44) 34%,
+            rgba(171, 154, 232, .5) 68%,
+            rgba(236, 174, 221, .44) 100%) !important;
+}
+
+html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) {
+    background-color: rgba(12, 17, 36, .8) !important;
+    background-image: linear-gradient(100deg,
+            rgba(60, 170, 150, .28) 0%,
+            rgba(70, 150, 210, .24) 34%,
+            rgba(110, 90, 210, .3) 68%,
+            rgba(190, 100, 190, .24) 100%) !important;
+}
+
+html:is(.dark, :not(.dark)) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"])::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--au-ribbon);
+    opacity: .8;
+    pointer-events: none;
+}
+
+/* grup filter: kaca putih di atas gradien */
+html:not(.dark) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) :is(div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"], #boardProgressSummary) {
+    background: rgba(255, 255, 255, .8) !important;
+    border: 1px solid rgba(255, 255, 255, .95) !important;
+    box-shadow: 0 1px 2px rgba(60, 60, 140, .1), 0 8px 16px -12px rgba(90, 80, 170, .4) !important;
+}
+
+html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) :is(div[class*="bg-slate-100"][class*="p-1"][class*="rounded-xl"], #boardProgressSummary) {
+    background: rgba(20, 27, 56, .72) !important;
+    border: 1px solid rgba(255, 255, 255, .1) !important;
+    box-shadow: 0 8px 16px -12px rgba(0, 0, 0, .6) !important;
+}
+
+/* pilihan aktif (waktu, kategori, level) = gradien aurora */
+html:is(.dark, :not(.dark)) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) button[class~="bg-white"]:is(.time-filter-btn, .cat-filter-btn, [onclick^="setPriorityFilter"]) {
+    background-color: transparent !important;
+    background-image: var(--au-flow) !important;
+    color: #fff !important;
+    font-weight: 700 !important;
+    box-shadow: 0 6px 14px -8px rgba(100, 90, 200, .65), inset 0 1px 0 rgba(255, 255, 255, .22) !important;
+}
+
+/* tombol putih lain di toolbar (My Tasks, urutan) */
+html:not(.dark) body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) button[class~="bg-white"]:not(.time-filter-btn):not(.cat-filter-btn):not([onclick^="setPriorityFilter"]) {
+    background: rgba(255, 255, 255, .85) !important;
+    border-color: rgba(255, 255, 255, .95) !important;
+    color: var(--au-ink) !important;
+    box-shadow: 0 1px 2px rgba(60, 60, 140, .1), 0 8px 14px -10px rgba(90, 80, 170, .4) !important;
+}
+
+html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border-b"]) button[class~="bg-white"]:not(.time-filter-btn):not(.cat-filter-btn):not([onclick^="setPriorityFilter"]) {
+    background: rgba(20, 27, 56, .75) !important;
+    border-color: rgba(255, 255, 255, .12) !important;
+    color: #eef1ff !important;
+}
 
         html.dark body::before {
             background:
