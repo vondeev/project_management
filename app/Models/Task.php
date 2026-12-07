@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +15,41 @@ class Task extends Model
 
     protected function casts(): array
     {
-        return ['due_date' => 'date'];
+        return [
+            'due_date' => 'date', 'start_date' => 'date', 'original_due_date' => 'date',
+        ];
+    }
+
+    protected function startedAt(): Attribute
+    {
+        return Attribute::make(
+            get: fn ($value) => $value === null ? null : CarbonImmutable::parse($value, 'UTC'),
+            set: fn ($value) => $value === null ? null : CarbonImmutable::parse($value)->utc()->format('Y-m-d H:i:s'),
+        );
+    }
+
+    protected function completedAt(): Attribute
+    {
+        return Attribute::make(
+            get: fn ($value) => $value === null ? null : CarbonImmutable::parse($value, 'UTC'),
+            set: fn ($value) => $value === null ? null : CarbonImmutable::parse($value)->utc()->format('Y-m-d H:i:s'),
+        );
+    }
+
+    public function deliveryStatus(): string
+    {
+        if ($this->status === 'done' && (! $this->completed_at || ! $this->due_date)) {
+            return 'unknown';
+        }
+        if (! $this->due_date) {
+            return 'open';
+        }
+        $deadline = CarbonImmutable::parse($this->due_date->toDateString(), config('app.timezone'))->addDay();
+        if ($this->status === 'done') {
+            return $this->completed_at->lt($deadline) ? 'done_on_time' : 'done_late';
+        }
+
+        return CarbonImmutable::now('UTC')->gte($deadline) ? 'overdue' : 'open';
     }
 
     public function assignee(): BelongsTo
@@ -28,6 +64,7 @@ class Task extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
+<<<<<<< HEAD
         if ($user->canReadAllItflowTasks()) return $query;
 
         return $query->manageableBy($user);
@@ -36,6 +73,11 @@ class Task extends Model
     public function scopeManageableBy(Builder $query, User $user): Builder
     {
         if ($user->canManageItflow()) return $query;
+=======
+        if ($user->canManageItflow()) {
+            return $query;
+        }
+>>>>>>> 4f385b7f78d79c9783338c12e84910f6ee031aed
 
         return match ($user->role) {
             'tl' => $query->where(fn (Builder $tasks) => $tasks->where('tasks.assignee_id', $user->id)
@@ -48,7 +90,9 @@ class Task extends Model
     public static function allowedAssignees(User $user): Builder
     {
         $query = User::query()->where('is_active', true);
-        if ($user->canManageItflow()) return $query;
+        if ($user->canManageItflow()) {
+            return $query;
+        }
 
         return match ($user->role) {
             'tl' => $query->where(function (Builder $members) use ($user): void {

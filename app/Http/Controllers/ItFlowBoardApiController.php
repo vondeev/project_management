@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Task;
 use App\Models\User;
+use App\Services\ProjectPlanningService;
+use App\Services\TaskLifecycleService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,10 +14,13 @@ use Illuminate\Validation\Rule;
 
 class ItFlowBoardApiController extends Controller
 {
+    public function __construct(private TaskLifecycleService $lifecycle) {}
+
     private function canManageWorkspace(Request $request): bool
     {
         return $request->user()->canManageItflow();
     }
+
     private function allowedTask(Request $request, int $id): Task
     {
         return Task::query()->manageableBy($request->user())->whereKey($id)->firstOrFail();
@@ -24,6 +29,7 @@ class ItFlowBoardApiController extends Controller
     private function taskPayload(Task $task): array
     {
         $task->load(['assignee:id,name,nip', 'reporter:id,name,nip']);
+
         return [
             'id' => $task->id, 'code' => $task->code, 'title' => $task->title,
             'description' => $task->description, 'status' => $task->status,
@@ -31,24 +37,41 @@ class ItFlowBoardApiController extends Controller
             'project_id' => $task->project_id, 'sub_project_id' => $task->sub_project_id,
             'assignee_id' => $task->assignee_id, 'reporter_id' => $task->reporter_id,
             'due_date' => $task->due_date?->format('Y-m-d'),
+            'start_date' => $task->start_date?->toDateString(),
+            'original_due_date' => $task->original_due_date?->toDateString(),
+            'started_at' => $task->started_at?->utc()->toIso8601String(),
+            'completed_at' => $task->completed_at?->utc()->toIso8601String(),
+            'completion_notes' => $task->completion_notes, 'blocked_reason' => $task->blocked_reason,
+            'delivery_status' => $task->deliveryStatus(), 'application_timezone' => config('app.timezone'),
+            'history' => DB::table('task_histories')->join('users', 'users.id', '=', 'task_histories.changed_by')
+                ->where('task_id', $task->id)->orderByDesc('changed_at')->orderByDesc('task_histories.id')
+                ->get(['task_histories.*', 'users.name as actor_name']),
             'created_at' => $task->created_at?->toIso8601String(),
-            'project' => DB::table('projects')->where('id', $task->project_id)->first(['id','prefix','name']),
-            'sub_project' => DB::table('sub_projects')->where('id', $task->sub_project_id)->first(['id','name','project_id']),
+            'project' => DB::table('projects')->where('id', $task->project_id)->first(['id', 'prefix', 'name']),
+            'sub_project' => DB::table('sub_projects')->where('id', $task->sub_project_id)->first(['id', 'name', 'project_id']),
             'assignee' => $task->assignee, 'reporter' => $task->reporter,
-            'subtasks' => DB::table('subtasks')->where('task_id', $task->id)->orderBy('id')->get(['id','title','is_done as done']),
-            'comments' => DB::table('task_comments')->join('users','users.id','=','task_comments.user_id')
+            'subtasks' => DB::table('subtasks')->where('task_id', $task->id)->orderBy('id')->get(['id', 'title', 'is_done as done']),
+            'comments' => DB::table('task_comments')->join('users', 'users.id', '=', 'task_comments.user_id')
                 ->where('task_id', $task->id)->orderBy('task_comments.created_at')
-                ->get(['task_comments.id','task_comments.body as text','task_comments.created_at as time','users.id as user_id','users.name as author_name']),
+                ->get(['task_comments.id', 'task_comments.body as text', 'task_comments.created_at as time', 'users.id as user_id', 'users.name as author_name']),
         ];
     }
 
     public function meta(Request $request): JsonResponse
     {
         $user = $request->user();
+<<<<<<< HEAD
         $projects = DB::table('projects')->orderBy('id')->get(['id','prefix','name']);
         $subProjects = DB::table('sub_projects')->orderBy('id')->get(['id','project_id','name']);
         $assignees = Task::readableAssignees($user)->orderBy('name')->get(['id','name','nip','role']);
         return response()->json(compact('projects','subProjects','assignees'));
+=======
+        $projects = DB::table('projects')->orderBy('id')->get(['id', 'prefix', 'name']);
+        $subProjects = DB::table('sub_projects')->orderBy('id')->get(['id', 'project_id', 'name']);
+        $assignees = Task::allowedAssignees($user)->orderBy('name')->get(['id', 'name', 'nip', 'role']);
+
+        return response()->json(compact('projects', 'subProjects', 'assignees'));
+>>>>>>> 4f385b7f78d79c9783338c12e84910f6ee031aed
     }
 
     public function users(Request $request): JsonResponse
@@ -61,7 +84,9 @@ class ItFlowBoardApiController extends Controller
                     'id' => $user->id, 'name' => $user->name, 'nip' => $user->nip,
                     'role' => $user->role, 'is_active' => $user->is_active,
                     'tl_ids' => DB::table('tl_staff')->where('staff_id', $user->id)->pluck('tl_id')->values(),
-                    'has_history' => DB::table('tasks')->where(fn ($q) => $q->where('assignee_id', $user->id)->orWhere('reporter_id', $user->id))->exists() || DB::table('task_comments')->where('user_id', $user->id)->exists(),
+                    'has_history' => DB::table('tasks')->where(fn ($q) => $q->where('assignee_id', $user->id)->orWhere('reporter_id', $user->id))->exists() || DB::table('task_comments')->where('user_id', $user->id)->exists()
+                        || DB::table('task_histories')->where('changed_by', $user->id)->exists()
+                        || $this->hasProjectHistory($user->id),
                 ]),
             'tls' => User::query()->where('role', 'tl')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'nip']),
         ]);
@@ -79,8 +104,10 @@ class ItFlowBoardApiController extends Controller
         $user = DB::transaction(function () use ($data): User {
             $user = User::create(['name' => trim($data['name']), 'nip' => $data['nip'], 'role' => $data['role'], 'password' => Hash::make($data['password']), 'is_active' => true]);
             $this->syncTlStaff($user, $data['tl_ids'] ?? []);
+
             return $user;
         });
+
         return response()->json($user->only(['id', 'name', 'nip', 'role', 'is_active']), 201);
     }
 
@@ -97,9 +124,13 @@ class ItFlowBoardApiController extends Controller
         $this->validateTlIds($data['role'], $data['assignment_mode'], $data['tl_ids'] ?? []);
         DB::transaction(function () use ($model, $data): void {
             $values = ['name' => trim($data['name']), 'nip' => $data['nip'], 'role' => $data['role']];
-            if (! empty($data['password'])) $values['password'] = Hash::make($data['password']);
-            $model->update($values); $this->syncTlStaff($model, $data['tl_ids'] ?? []);
+            if (! empty($data['password'])) {
+                $values['password'] = Hash::make($data['password']);
+            }
+            $model->update($values);
+            $this->syncTlStaff($model, $data['tl_ids'] ?? []);
         });
+
         return response()->json($model->fresh()->only(['id', 'name', 'nip', 'role', 'is_active']));
     }
 
@@ -109,12 +140,19 @@ class ItFlowBoardApiController extends Controller
         $model = User::findOrFail($user);
         abort_if($model->canManageItflow(), 403, 'Akun ATL/Manager IT dilindungi.');
         abort_if($model->id === $request->user()->id, 422, 'Akun yang sedang digunakan tidak dapat dihapus.');
-        $hasHistory = DB::table('tasks')->where(fn ($query) => $query->where('assignee_id', $model->id)->orWhere('reporter_id', $model->id))->exists() || DB::table('task_comments')->where('user_id', $model->id)->exists();
+        $hasHistory = DB::table('tasks')->where(fn ($query) => $query->where('assignee_id', $model->id)->orWhere('reporter_id', $model->id))->exists() || DB::table('task_comments')->where('user_id', $model->id)->exists()
+            || DB::table('task_histories')->where('changed_by', $model->id)->exists()
+            || $this->hasProjectHistory($model->id);
         if ($hasHistory) {
             $model->update(['is_active' => false]);
+
             return response()->json(['deactivated' => true]);
         }
-        DB::transaction(function () use ($model): void { DB::table('tl_staff')->where(fn ($q) => $q->where('tl_id', $model->id)->orWhere('staff_id', $model->id))->delete(); $model->delete(); });
+        DB::transaction(function () use ($model): void {
+            DB::table('tl_staff')->where(fn ($q) => $q->where('tl_id', $model->id)->orWhere('staff_id', $model->id))->delete();
+            $model->delete();
+        });
+
         return response()->json(['deleted' => true]);
     }
 
@@ -129,32 +167,62 @@ class ItFlowBoardApiController extends Controller
     private function syncTlStaff(User $user, array $tlIds): void
     {
         DB::table('tl_staff')->where('staff_id', $user->id)->delete();
-        foreach (array_unique($tlIds) as $tlId) DB::table('tl_staff')->insert(['tl_id' => $tlId, 'staff_id' => $user->id]);
+        foreach (array_unique($tlIds) as $tlId) {
+            DB::table('tl_staff')->insert(['tl_id' => $tlId, 'staff_id' => $user->id]);
+        }
     }
 
     public function project(Request $request): JsonResponse
     {
         $request->merge(['prefix' => strtoupper((string) $request->input('prefix'))]);
-        $data = $request->validate([
-            'name' => ['required','string','max:255'],
-            'prefix' => ['required','string','max:12','regex:/^[A-Za-z0-9]+$/','unique:projects,prefix'],
-            'sub_projects' => ['nullable','array'], 'sub_projects.*' => ['string','max:150'],
-        ]);
-        $project = DB::transaction(function () use ($data) {
+        $planning = app(ProjectPlanningService::class);
+        $data = $request->validate(array_merge([
+            'name' => ['required', 'string', 'max:255'],
+            'prefix' => ['required', 'string', 'max:12', 'regex:/^[A-Za-z0-9]+$/', 'unique:projects,prefix'],
+            'sub_projects' => ['nullable', 'array'], 'sub_projects.*' => ['string', 'max:150'],
+        ], $planning->rules()));
+        $project = DB::transaction(function () use ($data, $planning, $request) {
             $id = DB::table('projects')->insertGetId(['name' => $data['name'], 'prefix' => strtoupper($data['prefix']), 'next_task_number' => 101, 'created_at' => now(), 'updated_at' => now()]);
             foreach (array_unique(array_filter(array_map('trim', $data['sub_projects'] ?? []))) as $name) {
                 DB::table('sub_projects')->insert(['project_id' => $id, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
             }
-            return DB::table('projects')->find($id);
+
+            $data['deadline_change_reason'] = $data['deadline_change_reason'] ?? 'Initial project plan';
+
+            return $planning->save('projects', $id, $data, $request->user());
         });
+
         return response()->json($project, 201);
     }
 
     public function subProject(Request $request): JsonResponse
     {
-        $data = $request->validate(['project_id' => ['required','integer','exists:projects,id'], 'name' => ['required','string','max:150', Rule::unique('sub_projects')->where('project_id', $request->input('project_id'))]]);
-        $id = DB::table('sub_projects')->insertGetId(['project_id'=>$data['project_id'],'name'=>trim($data['name']),'created_at'=>now(),'updated_at'=>now()]);
-        return response()->json(DB::table('sub_projects')->find($id), 201);
+        $planning = app(ProjectPlanningService::class);
+        $data = $request->validate(array_merge(['project_id' => ['required', 'integer', 'exists:projects,id'], 'name' => ['required', 'string', 'max:150', Rule::unique('sub_projects')->where('project_id', $request->input('project_id'))]], $planning->rules()));
+        $item = DB::transaction(function () use ($data, $planning, $request) {
+            $id = DB::table('sub_projects')->insertGetId(['project_id' => $data['project_id'], 'name' => trim($data['name']), 'created_at' => now(), 'updated_at' => now()]);
+            $data['deadline_change_reason'] = $data['deadline_change_reason'] ?? 'Initial sub-project plan';
+
+            return $planning->save('sub_projects', $id, $data, $request->user());
+        });
+
+        return response()->json($item, 201);
+    }
+
+    private function hasProjectHistory(int $userId): bool
+    {
+        return DB::table('projects')->where('owner_id', $userId)->exists()
+            || DB::table('sub_projects')->where('owner_id', $userId)->exists()
+            || DB::table('project_histories')->where('changed_by', $userId)->exists()
+            || DB::table('milestones')->where('owner_id', $userId)->orWhere('approved_by', $userId)->exists()
+            || DB::table('milestone_histories')->where('changed_by', $userId)->exists()
+            || DB::table('uat_sessions')->where(fn ($query) => $query->where('tester_id', $userId)
+                ->orWhere('approver_id', $userId)->orWhere('approved_by', $userId)->orWhere('exception_by', $userId))->exists()
+            || DB::table('uat_cases')->where('tester_id', $userId)->exists()
+            || DB::table('uat_histories')->where('actor_id', $userId)->exists()
+            || DB::table('uat_results')->where('actor_id', $userId)->orWhere('tester_id', $userId)->exists()
+            || DB::table('uat_evidence')->where('uploaded_by', $userId)->exists()
+            || DB::table('kpi_report_snapshots')->where('generated_by', $userId)->exists();
     }
 
     public function destroyProject(int $project): JsonResponse
@@ -164,6 +232,8 @@ class ItFlowBoardApiController extends Controller
             abort_unless($item, 404);
             abort_if(DB::table('tasks')->where('project_id', $project)->exists(), 409, 'Project tidak dapat dihapus karena masih memiliki task.');
             abort_if(DB::table('sub_projects')->where('project_id', $project)->exists(), 409, 'Project tidak dapat dihapus karena masih memiliki sub-project.');
+            abort_if(DB::table('milestones')->where('project_id', $project)->exists(), 409, 'Project memiliki riwayat milestone dan tidak dapat dihapus.');
+            abort_if(DB::table('uat_sessions')->where('project_id', $project)->exists(), 409, 'Project memiliki riwayat UAT / Trial dan tidak dapat dihapus.');
             DB::table('projects')->where('id', $project)->delete();
 
             return response()->json(['deleted' => true]);
@@ -176,6 +246,8 @@ class ItFlowBoardApiController extends Controller
             $item = DB::table('sub_projects')->where('id', $subProject)->lockForUpdate()->first();
             abort_unless($item, 404);
             abort_if(DB::table('tasks')->where('sub_project_id', $subProject)->exists(), 409, 'Sub-project tidak dapat dihapus karena masih memiliki task.');
+            abort_if(DB::table('milestones')->where('sub_project_id', $subProject)->exists(), 409, 'Sub-project memiliki riwayat milestone dan tidak dapat dihapus.');
+            abort_if(DB::table('uat_sessions')->where('sub_project_id', $subProject)->exists(), 409, 'Sub-project memiliki riwayat UAT / Trial dan tidak dapat dihapus.');
             DB::table('sub_projects')->where('id', $subProject)->delete();
 
             return response()->json(['deleted' => true]);
@@ -185,44 +257,56 @@ class ItFlowBoardApiController extends Controller
     public function storeTask(Request $request): JsonResponse
     {
         $user = $request->user();
-        $data = $request->validate([
-            'project_id' => ['required','integer','exists:projects,id'], 'sub_project_id' => ['nullable','integer','exists:sub_projects,id'],
-            'title' => ['required','string','max:255'], 'description' => ['nullable','string'],
-            'status' => ['required', Rule::in(['todo','in_progress','done'])], 'category' => ['required', Rule::in(['maintenance','development'])],
-            'priority' => ['required', Rule::in(['low','high','critical','basic','great','epic'])],
-            'assignee_id' => ['required','integer'], 'due_date' => ['nullable','date'], 'subtasks' => ['nullable','array'], 'subtasks.*' => ['string','max:255'],
-        ]);
+        $data = $request->validate(array_merge([
+            'project_id' => ['required', 'integer', 'exists:projects,id'], 'sub_project_id' => ['nullable', 'integer', 'exists:sub_projects,id'],
+            'title' => ['required', 'string', 'max:255'], 'description' => ['nullable', 'string'],
+            'status' => ['required', Rule::in(['todo', 'in_progress', 'done'])], 'category' => ['required', Rule::in(['maintenance', 'development'])],
+            'priority' => ['required', Rule::in(['low', 'high', 'critical', 'basic', 'great', 'epic'])],
+            'assignee_id' => ['required', 'integer'], 'due_date' => ['nullable', 'date'], 'subtasks' => ['nullable', 'array'], 'subtasks.*' => ['string', 'max:255'],
+        ], $this->lifecycleRules()));
         $this->validatePair($data['project_id'], $data['sub_project_id'] ?? null, $data['category'], $data['priority']);
         abort_unless(Task::allowedAssignees($user)->whereKey($data['assignee_id'])->exists(), 403);
-        if ($user->role === 'it_staff') $data['assignee_id'] = $user->id;
+        if ($user->role === 'it_staff') {
+            $data['assignee_id'] = $user->id;
+        }
         $task = DB::transaction(function () use ($data, $user) {
             $project = DB::table('projects')->where('id', $data['project_id'])->lockForUpdate()->first();
             $number = $project->next_task_number;
             DB::table('projects')->where('id', $project->id)->update(['next_task_number' => $number + 1, 'updated_at' => now()]);
-            $taskId = DB::table('tasks')->insertGetId([
-                'project_id'=>$project->id,'sub_project_id'=>$data['sub_project_id'] ?? null,'assignee_id'=>$data['assignee_id'],'reporter_id'=>$user->id,
-                'code'=>$project->prefix.'-'.$number,'title'=>$data['title'],'description'=>$data['description'] ?? null,'status'=>$data['status'], 'completed_at'=>$data['status'] === 'done' ? now() : null,
-                'category'=>$data['category'],'priority'=>$data['priority'],'due_date'=>$data['due_date'] ?? null,'created_at'=>now(),'updated_at'=>now(),
-            ]);
-            foreach (array_filter(array_map('trim', $data['subtasks'] ?? [])) as $title) DB::table('subtasks')->insert(['task_id'=>$taskId,'title'=>$title,'is_done'=>false,'created_at'=>now(),'updated_at'=>now()]);
+            $task = new Task(['reporter_id' => $user->id, 'code' => $project->prefix.'-'.$number]);
+            $task = $this->lifecycle->save($task, $data, $user);
+            $taskId = $task->id;
+            foreach (array_filter(array_map('trim', $data['subtasks'] ?? [])) as $title) {
+                DB::table('subtasks')->insert(['task_id' => $taskId, 'title' => $title, 'is_done' => false, 'created_at' => now(), 'updated_at' => now()]);
+            }
+
             return Task::findOrFail($taskId);
         });
+
         return response()->json($this->taskPayload($task), 201);
     }
 
+<<<<<<< HEAD
     public function showTask(Request $request, int $task): JsonResponse { return response()->json($this->taskPayload(Task::query()->visibleTo($request->user())->whereKey($task)->firstOrFail())); }
+=======
+    public function showTask(Request $request, int $task): JsonResponse
+    {
+        return response()->json($this->taskPayload($this->allowedTask($request, $task)));
+    }
+>>>>>>> 4f385b7f78d79c9783338c12e84910f6ee031aed
 
     public function updateTask(Request $request, int $task): JsonResponse
     {
-        $model = $this->allowedTask($request, $task); $user = $request->user();
-        $data = $request->validate(['title'=>['required','string','max:255'],'description'=>['nullable','string'],'status'=>[Rule::in(['todo','in_progress','done'])], 'sub_project_id'=>['present','nullable','integer','exists:sub_projects,id'],'category'=>[Rule::in(['maintenance','development'])], 'priority'=>[Rule::in(['low','high','critical','basic','great','epic'])], 'assignee_id'=>['required','integer'],'due_date'=>['nullable','date'],'subtasks'=>['nullable','array'],'subtasks.*.id'=>['nullable','integer'],'subtasks.*.title'=>['required','string','max:255'],'subtasks.*.done'=>['boolean'],'comment'=>['nullable','string','max:5000']]);
-        $this->validatePair($model->project_id, $data['sub_project_id'], $data['category'], $data['priority']);
+        $model = $this->allowedTask($request, $task);
+        $user = $request->user();
+        $data = $request->validate(array_merge(['title' => ['required', 'string', 'max:255'], 'description' => ['nullable', 'string'], 'status' => [Rule::in(['todo', 'in_progress', 'done'])], 'project_id' => ['sometimes', 'required', 'integer', 'exists:projects,id'], 'sub_project_id' => ['present', 'nullable', 'integer', 'exists:sub_projects,id'], 'category' => [Rule::in(['maintenance', 'development'])], 'priority' => [Rule::in(['low', 'high', 'critical', 'basic', 'great', 'epic'])], 'assignee_id' => ['required', 'integer'], 'due_date' => ['nullable', 'date'], 'subtasks' => ['nullable', 'array'], 'subtasks.*.id' => ['nullable', 'integer'], 'subtasks.*.title' => ['required', 'string', 'max:255'], 'subtasks.*.done' => ['boolean'], 'comment' => ['nullable', 'string', 'max:5000']], $this->lifecycleRules()));
+        $this->validatePair($data['project_id'] ?? $model->project_id, $data['sub_project_id'], $data['category'] ?? $model->category, $data['priority'] ?? $model->priority);
         abort_unless(Task::allowedAssignees($user)->whereKey($data['assignee_id'])->exists(), 403);
-        if ($user->role === 'it_staff') $data['assignee_id'] = $user->id;
+        if ($user->role === 'it_staff') {
+            $data['assignee_id'] = $user->id;
+        }
         DB::transaction(function () use ($model, $data, $user) {
-            $values = collect($data)->only(['title','description','status','sub_project_id','category','priority','assignee_id','due_date'])->all();
-            if (isset($data['status']) && $data['status'] !== $model->status) $values['completed_at'] = $data['status'] === 'done' ? now() : null;
-            $model->update($values);
+            $this->lifecycle->save($model, $data, $user, $data['deadline_change_reason'] ?? null);
             $existingIds = [];
             foreach ($data['subtasks'] ?? [] as $sub) {
                 if (! empty($sub['id'])) {
@@ -236,26 +320,54 @@ class ItFlowBoardApiController extends Controller
                 }
             }
             DB::table('subtasks')->where('task_id', $model->id)->whereNotIn('id', $existingIds)->delete();
-            if (trim((string)($data['comment'] ?? '')) !== '') DB::table('task_comments')->insert(['task_id'=>$model->id,'user_id'=>$user->id,'body'=>trim($data['comment']),'created_at'=>now(),'updated_at'=>now()]);
+            if (trim((string) ($data['comment'] ?? '')) !== '') {
+                DB::table('task_comments')->insert(['task_id' => $model->id, 'user_id' => $user->id, 'body' => trim($data['comment']), 'created_at' => now(), 'updated_at' => now()]);
+            }
         });
+
         return response()->json($this->taskPayload($model->fresh()));
     }
 
     public function updateStatus(Request $request, int $task): JsonResponse
     {
-        $model = $this->allowedTask($request, $task); $data = $request->validate(['status'=>['required', Rule::in(['todo','in_progress','done'])]]);
-        $values = ['status' => $data['status']];
-        if ($data['status'] !== $model->status) $values['completed_at'] = $data['status'] === 'done' ? now() : null;
-        $model->update($values); return response()->json(['status'=>$model->status]);
+        $model = $this->allowedTask($request, $task);
+        $data = $request->validate([
+            'status' => ['required', Rule::in(['todo', 'in_progress', 'done'])],
+            'started_at' => ['prohibited'], 'completed_at' => ['prohibited'], 'original_due_date' => ['prohibited'],
+        ]);
+        $model = $this->lifecycle->save($model, $data, $request->user());
+
+        return response()->json($this->taskPayload($model));
     }
 
-    public function destroyTask(Request $request, int $task): JsonResponse { $model = $this->allowedTask($request, $task); $model->delete(); return response()->json(['deleted'=>true]); }
+    private function lifecycleRules(): array
+    {
+        return [
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'due_date' => ['nullable', 'date_format:Y-m-d'],
+            'completion_notes' => ['nullable', 'string', 'max:10000'],
+            'blocked_reason' => ['nullable', 'string', 'max:5000'],
+            'deadline_change_reason' => ['nullable', 'string', 'max:5000'],
+            'started_at' => ['prohibited'], 'completed_at' => ['prohibited'], 'original_due_date' => ['prohibited'],
+        ];
+    }
+
+    public function destroyTask(Request $request, int $task): JsonResponse
+    {
+        $model = $this->allowedTask($request, $task);
+        abort_if(DB::table('milestone_task')->where('task_id', $model->id)->exists(), 409, 'Task pendukung milestone tidak dapat dihapus.');
+        abort_if(DB::table('uat_cases')->where('linked_task_id', $model->id)->exists(), 409, 'Task terkait UAT / Trial tidak dapat dihapus.');
+        $model->delete();
+
+        return response()->json(['deleted' => true]);
+    }
 
     private function validatePair(int $projectId, ?int $subProjectId, string $category, string $priority): void
     {
         if ($subProjectId !== null) {
-            abort_unless(DB::table('sub_projects')->where('id',$subProjectId)->where('project_id',$projectId)->exists(), 422, 'Sub-project tidak sesuai project.');
+            abort_unless(DB::table('sub_projects')->where('id', $subProjectId)->where('project_id', $projectId)->exists(), 422, 'Sub-project tidak sesuai project.');
         }
-        $valid = $category === 'maintenance' ? ['low','high','critical'] : ['basic','great','epic']; abort_unless(in_array($priority, $valid, true), 422, 'Level tidak sesuai kategori.');
+        $valid = $category === 'maintenance' ? ['low', 'high', 'critical'] : ['basic', 'great', 'epic'];
+        abort_unless(in_array($priority, $valid, true), 422, 'Level tidak sesuai kategori.');
     }
 }

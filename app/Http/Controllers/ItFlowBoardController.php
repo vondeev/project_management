@@ -3,21 +3,27 @@
 namespace App\Http\Controllers;
 
 use App\Models\Task;
+use App\Support\BoardDateRange;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class ItFlowBoardController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request): View|\Illuminate\Http\JsonResponse
     {
         $user = $request->user();
+        $dateQuery = BoardDateRange::apply(Task::query()->visibleTo($user), $request);
+        if ($request->input('period') === 'custom' && $request->expectsJson()) {
+            return response()->json(['task_ids' => $dateQuery->pluck('tasks.id')]);
+        }
         $categories = ['maintenance' => 'Maint/Support', 'development' => 'Development'];
         $priorities = [
             'maintenance' => ['low' => 'Low', 'high' => 'High', 'critical' => 'Critical'],
             'development' => ['basic' => 'Basic', 'great' => 'Great', 'epic' => 'Epic'],
         ];
-        $periods = ['all' => 'Semua', '1d' => '1 Hari', '7d' => '7 Hari', '30d' => '30 Hari'];
+        $periods = ['all' => 'Semua', '1d' => '1 Hari', '7d' => '7 Hari', '30d' => '30 Hari', 'custom' => 'Custom'];
         $statuses = ['todo' => 'To Do', 'in_progress' => 'In Progress', 'done' => 'Done / Resolved'];
 
         $visible = Task::query()->visibleTo($user);
@@ -57,14 +63,15 @@ class ItFlowBoardController extends Controller
             ->when($category, fn ($query) => $query->where('tasks.category', $category))
             ->when($priority, fn ($query) => $query->where('tasks.priority', $priority))
             ->when($pic, fn ($query) => $query->where('tasks.assignee_id', $pic))
-            ->when($period !== 'all', fn ($query) => $query->where(
+            ->when($period === 'custom', fn ($query) => BoardDateRange::apply($query, $request))
+            ->when(! in_array($period, ['all', 'custom']), fn ($query) => $query->where(
                 'tasks.created_at', '>=', now()->subDays((int) $period)
             ));
 
         if ($search !== '') {
             $query->where(fn ($query) => $query
-                ->whereLike('tasks.code', '%' . $search . '%')
-                ->orWhereLike('tasks.title', '%' . $search . '%'));
+                ->whereLike('tasks.code', '%'.$search.'%')
+                ->orWhereLike('tasks.title', '%'.$search.'%'));
         }
 
         $tasks = $query->orderBy('tasks.created_at', $sort)->orderBy('tasks.id', $sort)->get();
@@ -90,6 +97,7 @@ class ItFlowBoardController extends Controller
         ])->values();
 
         $prototypeData = [
+            'application_timezone' => config('app.timezone'),
             'userId' => (string) $user->id,
             'role' => $user->role,
             'canReadAllTasks' => $user->canReadAllItflowTasks(),
@@ -121,7 +129,7 @@ class ItFlowBoardController extends Controller
                 ])->values(),
                 'comments' => ($commentsByTask->get($task->id) ?? collect())->map(fn ($comment) => [
                     'id' => (string) $comment->id, 'userId' => (string) $comment->user_id,
-                    'text' => $comment->body, 'time' => \Carbon\Carbon::parse($comment->created_at)->format('d M Y, H:i'),
+                    'text' => $comment->body, 'time' => Carbon::parse($comment->created_at)->format('d M Y, H:i'),
                 ])->values(),
             ])->values(),
         ];
