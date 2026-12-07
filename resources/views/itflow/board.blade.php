@@ -3558,7 +3558,7 @@ html.dark .sns-swal-popup .sns-swal-message { color: #aebcda; }
     .sns-swal-popup .sns-swal-symbol:not(.sns-swal-trash) path { stroke-dashoffset: 0; }
 }
 
-    
+
 /* ═══════════════════════════════════════════════════════════════
    13. TOOLBAR AURORA — pita gradien lembut di area filter/search,
    grup filter berupa kaca putih agar menonjol, pilihan aktif = gradien.
@@ -4090,9 +4090,6 @@ html:is(.dark, :not(.dark)) body main .grid > div:has(> div > #col-done) {
             });
         }
     </script>
-<<<<<<< HEAD
-    <script src="{{ asset('itflow/board.js') }}" defer></script>
-=======
     <script src="{{ asset('itflow/board.js') }}?v={{ @filemtime(public_path('itflow/board.js')) ?: 1 }}" defer></script>
     <script src="{{ asset('itflow/project-planning.js') }}?v={{ @filemtime(public_path('itflow/project-planning.js')) ?: 1 }}" defer></script>
     <script src="{{ asset('itflow/milestones.js') }}?v={{ @filemtime(public_path('itflow/milestones.js')) ?: 1 }}" defer></script>
@@ -4101,7 +4098,6 @@ html:is(.dark, :not(.dark)) body main .grid > div:has(> div > #col-done) {
     @vite('resources/js/itflow-chat.js')
     <script src="{{ asset('itflow/chat.js') }}?v={{ @filemtime(public_path('itflow/chat.js')) ?: 1 }}" defer></script>
     <button id="chatNotice" type="button" hidden></button>
->>>>>>> 4f385b7f78d79c9783338c12e84910f6ee031aed
     @if ($user->canManageItflow())
         <script src="{{ asset('itflow/dashboard.js') }}" defer></script>
         <script src="{{ asset('itflow/management-reports.js') }}?v={{ @filemtime(public_path('itflow/management-reports.js')) ?: 1 }}" defer></script>
