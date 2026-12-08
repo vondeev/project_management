@@ -45,6 +45,9 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    
+
     <link
         href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
         rel="stylesheet">
@@ -5009,6 +5012,190 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
             window.addEventListener('pageshow', () => paint());
         })();
     </script>
+    {{-- ================================================================
+    SNS GLASSY GLOW — layer PALING AKHIR. Kaca buram (frosted) + tepi cahaya + glow berwarna.
+    Hapus blok <style id="sns-glass-glow"> ini untuk kembali ke tampilan sebelumnya.
+    ================================================================= --}}
+    <style id="sns-glass-glow">
+        /* ── 1. TOKEN ─────────────────────────────────────────────── */
+        html:not(.dark) body {
+            --gg-panel: rgba(255, 255, 255, .42);
+            --gg-card: rgba(255, 255, 255, .66);
+            --gg-modal: rgba(255, 255, 255, .84);
+            --gg-nav: rgba(255, 255, 255, .55);
+            --gg-chip: rgba(255, 255, 255, .62);
+            --gg-edge: rgba(255, 255, 255, .85);
+            --gg-line: rgba(255, 255, 255, .55);
+            --gg-shade: rgba(70, 70, 160, .30);
+            --gg-hi: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(120, 120, 200, .10);
+            --gg-glow: rgba(122, 95, 224, .55);
+        }
+
+        html.dark body {
+            --gg-panel: rgba(18, 26, 56, .42);
+            --gg-card: rgba(32, 44, 86, .50);
+            --gg-modal: rgba(20, 28, 58, .80);
+            --gg-nav: rgba(14, 20, 44, .50);
+            --gg-chip: rgba(255, 255, 255, .07);
+            --gg-edge: rgba(255, 255, 255, .16);
+            --gg-line: rgba(255, 255, 255, .10);
+            --gg-shade: rgba(0, 0, 0, .55);
+            --gg-hi: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -1px 0 rgba(0, 0, 0, .25);
+            --gg-glow: rgba(150, 125, 255, .60);
+        }
+
+        /* ── 2. NAVBAR: kaca + garis cahaya ───────────────────────── */
+        html:is(.dark, :not(.dark)) body header.h-14 {
+            background-color: var(--gg-nav) !important;
+            backdrop-filter: blur(20px) saturate(1.7) !important;
+            -webkit-backdrop-filter: blur(20px) saturate(1.7) !important;
+            border-bottom: 1px solid var(--gg-edge) !important;
+            box-shadow: var(--gg-hi), 0 10px 40px -18px var(--gg-glow) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body header.h-14 #boardProgressSummary,
+        html:is(.dark, :not(.dark)) body header.h-14 button:not([class*="bg-brand-"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not(#boardProgressSummary *) {
+            background-color: var(--gg-chip) !important;
+            border: 1px solid var(--gg-edge) !important;
+            backdrop-filter: blur(10px) saturate(1.5);
+            -webkit-backdrop-filter: blur(10px) saturate(1.5);
+            box-shadow: var(--gg-hi), 0 4px 14px -8px var(--gg-shade) !important;
+            transition: box-shadow .25s, translate .25s, border-color .25s;
+        }
+
+        html:is(.dark, :not(.dark)) body header.h-14 button:not([class*="bg-brand-"]):not([class*="bg-emerald-"]):not([class*="bg-red-"]):not(#boardProgressSummary *):hover {
+            border-color: var(--gg-glow) !important;
+            box-shadow: var(--gg-hi), 0 0 0 1px var(--gg-glow), 0 0 20px -2px var(--gg-glow) !important;
+        }
+
+        /* ── 3. SIDEBAR: item project jadi kaca, aktif menyala ────── */
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):not([class*="bg-emerald-600"]),
+        html:is(.dark, :not(.dark)) body #navAllBoardsBtn:not(.active-scope):not([class*="bg-brand-600"]) {
+            background-color: var(--gg-card) !important;
+            border: 1px solid var(--gg-edge) !important;
+            backdrop-filter: blur(10px) saturate(1.5);
+            -webkit-backdrop-filter: blur(10px) saturate(1.5);
+            box-shadow:
+                inset 4px 0 0 var(--pj, #7c6ee6),
+                var(--gg-hi),
+                0 8px 18px -12px var(--gg-shade) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"]:not([class*="bg-brand-600"]):not([class*="bg-emerald-600"]):hover,
+        html:is(.dark, :not(.dark)) body #navAllBoardsBtn:not(.active-scope):not([class*="bg-brand-600"]):hover {
+            box-shadow:
+                inset 4px 0 0 var(--pj, #7c6ee6),
+                0 0 0 1px color-mix(in srgb, var(--pj, #7c6ee6) 60%, transparent),
+                0 0 22px -4px color-mix(in srgb, var(--pj, #7c6ee6) 65%, transparent) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body:not(.dashboard-mode) #navAllBoardsBtn.active-scope,
+        html:is(.dark, :not(.dark)) body:not(.dashboard-mode) #navAllBoardsBtn[class*="bg-brand-600"],
+        html:is(.dark, :not(.dark)) body #sidebarProjectTree [onclick^="selectSidebarScope"][class*="bg-brand-600"] {
+            border-color: rgba(255, 255, 255, .55) !important;
+            box-shadow:
+                inset 0 1px 0 rgba(255, 255, 255, .45),
+                0 0 0 1px rgba(255, 255, 255, .18),
+                0 0 26px -2px var(--gg-glow),
+                0 12px 24px -10px var(--gg-glow) !important;
+        }
+
+        /* ── 4. KOLOM KANBAN: panel kaca dengan glow warna status ──── */
+        html:is(.dark, :not(.dark)) body main .grid.grid>div:has(> div > :is(#col-todo, #col-in_progress, #col-done)) {
+            background-color: color-mix(in srgb, var(--col-accent, #8f78f0) 9%, var(--gg-panel)) !important;
+            backdrop-filter: blur(20px) saturate(1.7) !important;
+            -webkit-backdrop-filter: blur(20px) saturate(1.7) !important;
+            border: 1px solid var(--gg-edge) !important;
+            box-shadow:
+                var(--gg-hi),
+                0 20px 44px -26px var(--gg-shade),
+                0 0 34px -14px color-mix(in srgb, var(--col-accent, #8f78f0) 55%, transparent) !important;
+            transition: box-shadow .3s, border-color .3s;
+        }
+
+        html:is(.dark, :not(.dark)) body main .grid.grid>div:has(> div > :is(#col-todo, #col-in_progress, #col-done)):hover {
+            border-color: color-mix(in srgb, var(--col-accent, #8f78f0) 55%, var(--gg-edge)) !important;
+            box-shadow:
+                var(--gg-hi),
+                0 24px 50px -24px var(--gg-shade),
+                0 0 44px -8px color-mix(in srgb, var(--col-accent, #8f78f0) 70%, transparent) !important;
+        }
+
+        /* garis aksen di atas kolom ikut bercahaya */
+        main .grid>div[class*="rounded-2xl"]::before {
+            box-shadow: 0 0 14px 1px var(--col-accent, #8f78f0);
+        }
+
+        /* ── 5. KARTU TUGAS: kaca tipis, tepi terang, glow saat hover ─ */
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]) {
+            background-color: color-mix(in srgb, var(--stripe, #8b7be0) 7%, var(--gg-card)) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]) {
+            border: 1px solid var(--gg-edge) !important;
+            box-shadow: var(--gg-hi), 0 10px 22px -14px var(--gg-shade) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body .kanban-column>[data-id]:not(.kanban-task-card):not([class*="border-rose"]) {
+            box-shadow: inset 5px 0 0 var(--stripe, #8b7be0), var(--gg-hi), 0 10px 22px -14px var(--gg-shade) !important;
+        }
+
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id]):not([class*="border-rose"]):hover {
+            border-color: color-mix(in srgb, var(--stripe, #8b7be0) 65%, var(--gg-edge)) !important;
+            box-shadow:
+                var(--gg-hi),
+                0 0 0 1px color-mix(in srgb, var(--stripe, #8b7be0) 45%, transparent),
+                0 0 26px -2px color-mix(in srgb, var(--stripe, #8b7be0) 60%, transparent),
+                0 16px 30px -14px var(--gg-shade) !important;
+        }
+
+        html body .kanban-task-card::before {
+            box-shadow: 0 0 12px 1px var(--stripe, #8b7be0) !important;
+        }
+
+        /* task terlambat: glow merah lembut */
+        html:is(.dark, :not(.dark)) body :is(.kanban-task-card, .kanban-column>[data-id])[class*="border-rose"] {
+            box-shadow: var(--gg-hi), 0 0 22px -4px rgba(244, 63, 94, .5) !important;
+        }
+
+        /* kartu yang sedang di-drag: melayang dengan glow */
+        .sortable-drag .kanban-task-card,
+        .sortable-chosen .kanban-task-card {
+            box-shadow: var(--gg-hi), 0 0 34px -2px var(--gg-glow), 0 26px 44px -16px var(--gg-shade) !important;
+        }
+
+        /* ── 6. MODAL & POPUP: panel kaca ─────────────────────────── */
+        html body :is(dialog.board-modal, #detailModal > div, #newBoardModal > div, #exportModal > div) {
+            background:
+                linear-gradient(90deg, #4fc2a6, #5aa9e6, #8b7be0, #d986c8) top left / 100% 4px no-repeat,
+                var(--gg-modal) !important;
+            border: 1px solid var(--gg-edge) !important;
+            backdrop-filter: blur(26px) saturate(1.6);
+            -webkit-backdrop-filter: blur(26px) saturate(1.6);
+            box-shadow:
+                var(--gg-hi),
+                0 0 60px -14px var(--gg-glow),
+                0 32px 70px -22px var(--gg-shade) !important;
+        }
+
+        /* ── 7. INPUT: fokus menyala ──────────────────────────────── */
+        html body :is(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus {
+            border-color: var(--gg-glow) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--gg-glow) 28%, transparent), 0 0 18px -2px var(--gg-glow) !important;
+            outline: none;
+        }
+
+        /* ── 8. FALLBACK ──────────────────────────────────────────── */
+        @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+            html:not(.dark) body { --gg-panel: rgba(244, 246, 253, .92); --gg-card: rgba(255, 255, 255, .96); --gg-modal: #fff; --gg-nav: rgba(255, 255, 255, .95); }
+            html.dark body { --gg-panel: rgba(18, 26, 56, .94); --gg-card: rgba(32, 44, 86, .96); --gg-modal: #141c3a; --gg-nav: rgba(14, 20, 44, .96); }
+        }
+
+        @media (prefers-reduced-transparency: reduce) {
+            html:not(.dark) body { --gg-panel: rgba(244, 246, 253, .96); --gg-card: #fff; --gg-modal: #fff; --gg-nav: rgba(255, 255, 255, .97); }
+            html.dark body { --gg-panel: rgba(18, 26, 56, .97); --gg-card: #202c56; --gg-modal: #141c3a; --gg-nav: rgba(14, 20, 44, .97); }
+        }
+    </style>
 </head>
 
 <body
