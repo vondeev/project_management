@@ -102,6 +102,9 @@ class ItFlowBoardController extends Controller
             'role' => $user->role,
             'canReadAllTasks' => $user->canReadAllItflowTasks(),
             'canExport' => $user->canExportItflow(),
+            'exportMembers' => $user->canExportItflow()
+                ? \App\Models\User::query()->orderBy('name')->get(['id', 'name', 'nip', 'is_active'])
+                : [],
             'assignableIds' => Task::allowedAssignees($user)->pluck('id')->map(fn ($id) => (string) $id)->values()->all(),
             'teamMembers' => $members,
             'boards' => $projects->pluck('name', 'prefix'),

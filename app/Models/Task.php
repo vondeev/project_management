@@ -112,4 +112,9 @@ class Task extends Model
             ? User::query()->where('is_active', true)
             : self::allowedAssignees($user);
     }
+
+    public function scopeExportableBy(Builder $query, User $user): Builder
+    {
+        return $user->canExportItflow() ? $query : $query->visibleTo($user);
+    }
 }

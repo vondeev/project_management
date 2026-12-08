@@ -35,7 +35,7 @@ class ItFlowExportController extends Controller
         $projects = DB::table('projects')->orderBy('id')->get()->keyBy('id');
         $subProjects = DB::table('sub_projects')->orderBy('id')->get()->keyBy('id');
         $users = DB::table('users')->orderBy('id')->get()->keyBy('id');
-        $tasks = Task::query()->visibleTo($request->user())
+        $tasks = Task::query()->exportableBy($request->user())
             ->when($selectedPic, fn ($query) => $query->where('tasks.assignee_id', $selectedPic))
             ->when($project, fn ($query) => $query->whereIn('tasks.project_id', $projects->where('prefix', $project)->pluck('id')))
             ->when($period === 'custom', fn ($query) => BoardDateRange::apply($query, $request))
@@ -65,6 +65,7 @@ class ItFlowExportController extends Controller
         $periodText = $period === 'custom' ? $request->input('start_date').' s/d '.$request->input('end_date')
             : ['1d' => '1 Hari Terakhir', '7d' => '7 Hari Terakhir', '30d' => '30 Hari Terakhir', 'all' => 'Semua Periode'][$period];
         $scopeText = $project ? $project.' — '.$projects->firstWhere('prefix', $project)->name : 'Semua Project / Board IT';
+        if ($selectedPic) $scopeText .= ' | PIC: '.($users[$selectedPic]->name ?? '-');
         $subtitle = 'Periode Laporan: '.$periodText.'   |   Cakupan: '.$scopeText.'   |   Dicetak: '.now()->format('d M Y, H:i');
 
         $detail = [

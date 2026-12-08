@@ -70,6 +70,43 @@ class ItFlowBoardTest extends TestCase
         }
     }
 
+    public function test_export_custom_dates_optional_project_and_pic_for_configured_team_leaders(): void
+    {
+        $atl = $this->user('atl', '0000000911');
+        $juhdi = $this->user('tl', '0000000912');
+        $zulfian = $this->user('tl', '0000000913');
+        $otherTl = $this->user('tl', '0000000914');
+        $staff = $this->user('it_staff', '0000000915');
+        config(['itflow.export_reader_id' => (string) $juhdi->id, 'itflow.cross_team_reader_id' => (string) $zulfian->id]);
+
+        $first = $this->actingAs($atl)->postJson('/board/api/projects', ['name' => 'First Export', 'prefix' => 'FEX'])->assertCreated()->json();
+        $second = $this->postJson('/board/api/projects', ['name' => 'Second Export', 'prefix' => 'SEX'])->assertCreated()->json();
+        $ids = [];
+        foreach ([[$first['id'], $staff->id, '2026-11-02 12:00:00'], [$second['id'], $staff->id, '2026-11-03 12:00:00'], [$first['id'], $atl->id, '2026-11-02 12:00:00'], [$first['id'], $staff->id, '2026-11-05 12:00:00']] as [$project, $pic, $date]) {
+            $task = $this->postJson('/board/api/tasks', ['project_id' => $project, 'title' => 'Export '.$date.' '.$project.' '.$pic,
+                'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high', 'assignee_id' => $pic])->assertCreated()->json();
+            $ids[] = $task['id'];
+            DB::table('tasks')->where('id', $task['id'])->update(['created_at' => $date]);
+        }
+
+        $range = 'period=custom&start_date=2026-11-02&end_date=2026-11-03';
+        foreach ([$juhdi, $zulfian] as $tl) {
+            $this->actingAs($tl)->get('/board')->assertOk()->assertSee('id="exportPicScope"', false)
+                ->assertSee('id="exportStartDate"', false)->assertSee('id="exportEndDate"', false)
+                ->assertSee('"canExport":true', false)->assertSee('"nip":"'.$staff->nip.'"', false);
+            $this->getJson('/board/api/export?preview=1&'.$range)->assertJsonPath('count', 3);
+            $this->getJson('/board/api/export?preview=1&project=&pic='.$staff->id.'&'.$range)->assertJsonPath('count', 2);
+            $this->getJson('/board/api/export?preview=1&project=FEX&pic='.$staff->id.'&'.$range)->assertJsonPath('count', 1);
+            $this->get('/board/api/export?project=&pic='.$staff->id.'&'.$range)->assertOk()->assertDownload();
+        }
+        $this->actingAs($juhdi)->getJson('/board/api/tasks/'.$ids[0])->assertNotFound();
+        $this->patchJson('/board/api/tasks/'.$ids[0].'/status', ['status' => 'done'])->assertNotFound();
+        $this->getJson('/board/api/users')->assertForbidden();
+        $this->actingAs($otherTl)->getJson('/board/api/export?preview=1&'.$range)->assertForbidden();
+        DB::table('tasks')->whereIn('id', $ids)->delete();
+        config(['itflow.export_reader_id' => null, 'itflow.cross_team_reader_id' => null]);
+    }
+
     public function test_atl_and_manager_it_share_access_but_have_distinct_badges(): void
     {
         config(['itflow.cross_team_reader_id' => null, 'itflow.export_reader_id' => null]);

@@ -26,6 +26,24 @@
     $workspace = preg_replace('/\s*<button onclick="toggleMobileSidebar\(\)"[^>]*>\s*<i data-lucide="menu"[^>]*><\/i>\s*<\/button>/', '', $workspace);
     $workspace = str_replace('<div class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', '<div id="itflowBoardToolbar" class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', $workspace);
     $workspace = str_replace('<main class="flex-1 min-h-0 p-4 sm:p-5 overflow-hidden">', '<main id="itflowBoardContent" class="flex-1 min-h-0 p-4 sm:p-5 overflow-hidden">', $workspace);
+    $exportFilters = <<<'HTML'
+<div id="exportCustomWrap" class="sns-exp-customwrap">
+    <button type="button" id="exportCustomPeriod" onclick="selectExportPeriod('custom')" data-exp-period="custom" class="exp-period-btn sns-exp-custom" aria-pressed="false">
+        <span class="sns-exp-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18M8 14h3M13 14h3M8 18h3"/></svg></span>
+        <span class="sns-exp-txt"><span class="sns-exp-t">Custom tanggal</span><span class="sns-exp-s">Pilih tanggal awal dan akhir sendiri</span></span>
+        <span class="sns-exp-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+    </button>
+    <div id="exportCustomDates" class="sns-exp-dates" hidden>
+        <label class="sns-exp-field"><span class="sns-exp-lbl">Dari tanggal</span><input id="exportStartDate" type="date" onchange="updateExportPreviewCount()"></label>
+        <label class="sns-exp-field"><span class="sns-exp-lbl">Sampai tanggal</span><input id="exportEndDate" type="date" onchange="updateExportPreviewCount()"></label>
+    </div>
+</div>
+<div id="exportFiltersWrap" class="sns-exp-filters">
+    <label class="sns-exp-field"><span class="sns-exp-lbl">PIC</span><select id="exportPicScope" onchange="updateExportPreviewCount()"><option value="">Semua PIC</option></select></label>
+    <p id="exportFilterError" class="sns-exp-error" role="alert" hidden></p>
+</div>
+HTML;
+    $workspace = str_replace('                <!-- Live Preview Count Box -->', $exportFilters . "\n" . '                <!-- Live Preview Count Box -->', $workspace);
     $workspace = str_replace(
         '        </aside>\n\n        <!-- ==================== RIGHT MAIN CONTENT AREA ==================== -->',
         '        </aside>\n\n        <!-- ==================== RIGHT MAIN CONTENT AREA ==================== -->',
@@ -5196,6 +5214,140 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
             html.dark body { --gg-panel: rgba(18, 26, 56, .97); --gg-card: #202c56; --gg-modal: #141c3a; --gg-nav: rgba(14, 20, 44, .97); }
         }
     </style>
+    <style id="sns-export-modal-polish">
+        /* ═══ REKAP EXCEL — ikut tema aurora-glass (--gg-*, --au-flow) ═══ */
+        #exportModal {
+            --x-card: var(--gg-card, rgba(255,255,255,.66));
+            --x-edge: var(--gg-edge, rgba(255,255,255,.85));
+            --x-hi: var(--gg-hi, inset 0 1px 0 rgba(255,255,255,.9));
+            --x-glow: var(--gg-glow, rgba(122,95,224,.55));
+            --x-shade: var(--gg-shade, rgba(70,70,160,.30));
+            --x-flow: var(--au-flow, linear-gradient(115deg,#1fa08e 0%,#3f78de 46%,#7a5fe0 76%,#c05cb8 100%));
+            --x-ac: #7a5fe0;
+            --x-text: #2b2f55; --x-muted: #7480a6;
+        }
+        html.dark #exportModal { --x-ac: #967fff; --x-text: #e6e9ff; --x-muted: #98a2cf; }
+        html body #exportModal > div { overflow-y: auto; max-height: calc(100vh - 32px); }
+
+        /* judul section */
+        html body #exportModal [class*="uppercase"] {
+            display: flex; align-items: center; gap: 8px;
+            font-size: 10.5px !important; font-weight: 800 !important; letter-spacing: .1em !important;
+            color: var(--x-muted) !important;
+        }
+        html body #exportModal [class*="uppercase"]::before {
+            content: ""; width: 4px; height: 12px; border-radius: 4px; background: var(--x-flow);
+            box-shadow: 0 0 10px -1px var(--x-glow);
+        }
+
+        /* kartu periode — kaca seperti kartu task / sidebar */
+        html body #exportModal .exp-period-btn {
+            position: relative; padding: 12px 14px 12px 16px !important; border-radius: 14px !important;
+            border: 1px solid var(--x-edge) !important; background-color: var(--x-card) !important;
+            backdrop-filter: blur(10px) saturate(1.5); -webkit-backdrop-filter: blur(10px) saturate(1.5);
+            box-shadow: var(--x-hi), 0 10px 22px -14px var(--x-shade) !important;
+            color: var(--x-text); text-align: left; cursor: pointer;
+            transition: box-shadow .25s, translate .25s, border-color .25s, background-color .25s;
+        }
+        html body #exportModal .exp-period-btn:hover {
+            translate: 0 -1px; border-color: var(--x-glow) !important;
+            box-shadow: var(--x-hi), 0 0 0 1px var(--x-glow), 0 0 22px -4px var(--x-glow), 0 14px 26px -14px var(--x-shade) !important;
+        }
+        html body #exportModal .exp-period-btn:focus-visible { outline: 2px solid var(--x-ac); outline-offset: 2px; }
+        html body #exportModal .exp-period-btn :is(.font-bold, .text-xs, .sns-exp-t) { font-weight: 700; color: var(--x-text); }
+        html body #exportModal .exp-period-btn :is(.sns-exp-s, [class*="text-["]) { color: var(--x-muted); }
+
+        /* terpilih: stripe kiri + glow, sama bahasa visual sidebar aktif */
+        html body #exportModal .exp-period-btn:is([aria-pressed="true"], .active, .is-active, .selected, [data-active="true"], [class*="emerald"]) {
+            background-color: color-mix(in srgb, var(--x-ac) 13%, var(--x-card)) !important;
+            border-color: color-mix(in srgb, var(--x-ac) 65%, var(--x-edge)) !important;
+            box-shadow: inset 4px 0 0 var(--x-ac), var(--x-hi), 0 0 26px -4px var(--x-glow), 0 12px 24px -12px var(--x-glow) !important;
+        }
+        html body #exportModal .exp-period-btn:is([aria-pressed="true"], .active, .is-active, .selected, [data-active="true"], [class*="emerald"])::after {
+            content: "✓"; position: absolute; top: 9px; right: 9px; width: 18px; height: 18px;
+            display: grid; place-items: center; border-radius: 50%;
+            font-size: 11px; font-weight: 800; color: #fff; background: var(--x-flow);
+            box-shadow: 0 0 12px -1px var(--x-glow);
+        }
+
+        /* blok custom tanggal (di atas pilihan board) */
+        .sns-exp-customwrap { display: flex; flex-direction: column; gap: 10px; margin: 0 0 4px; }
+        .sns-exp-custom { display: flex !important; align-items: center; gap: 12px; width: 100%; }
+        .sns-exp-ico {
+            flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+            color: #fff; background: var(--x-flow);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 8px 16px -8px var(--x-glow);
+        }
+        .sns-exp-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+        .sns-exp-t { font-size: 12.5px; line-height: 1.2; }
+        .sns-exp-s { font-size: 11px; line-height: 1.3; }
+        .sns-exp-chev { flex: none; color: var(--x-muted); transition: transform .25s; }
+        .sns-exp-custom[aria-pressed="true"] .sns-exp-chev { transform: rotate(180deg); color: var(--x-ac); }
+        .sns-exp-custom[aria-pressed="true"]::after { display: none !important; }
+
+        .sns-exp-dates {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px;
+            border-radius: 14px; border: 1px solid var(--x-edge);
+            background: color-mix(in srgb, var(--x-ac) 7%, var(--x-card));
+            box-shadow: var(--x-hi), 0 0 24px -12px var(--x-glow);
+            animation: sns-exp-in .22s cubic-bezier(.2,.8,.2,1) both;
+        }
+        @keyframes sns-exp-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+        .sns-exp-dates[hidden], .sns-exp-error[hidden] { display: none !important; }
+
+        .sns-exp-filters { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+        .sns-exp-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+        .sns-exp-lbl { font-size: 11px; font-weight: 700; color: var(--x-muted); letter-spacing: .02em; }
+        html body #exportModal :is(.sns-exp-field input, .sns-exp-field select) {
+            width: 100%; height: 42px; padding: 0 12px; border-radius: 12px;
+            border: 1px solid var(--x-edge); background-color: color-mix(in srgb, var(--x-card) 80%, transparent);
+            box-shadow: var(--x-hi); color: var(--x-text); font-size: 13px; font-weight: 500; color-scheme: light;
+        }
+        html.dark body #exportModal :is(.sns-exp-field input, .sns-exp-field select) { color-scheme: dark; }
+        html body #exportModal .sns-exp-field select {
+            appearance: none; -webkit-appearance: none; padding-right: 36px; cursor: pointer;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237480a6' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 12px center;
+        }
+        html body #exportModal .sns-exp-field :is(input, select):hover { border-color: var(--x-glow); }
+
+        /* hint validasi */
+        .sns-exp-error {
+            display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 12px;
+            border-radius: 12px; font-size: 11.5px; line-height: 1.45; font-weight: 600;
+            color: #a16207; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.35);
+        }
+        .sns-exp-error::before { content: "!"; flex: none; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; font-size: 11px; font-weight: 800; color: #fff; background: #f59e0b; }
+        html.dark .sns-exp-error { color: #fcd34d; }
+
+        /* kotak jumlah task = elemen tepat setelah blok PIC */
+        #exportFiltersWrap + * {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            margin-top: 14px; padding: 12px 14px; border-radius: 14px;
+            border: 1px solid var(--x-edge); background-color: var(--x-card);
+            box-shadow: inset 4px 0 0 #2f9484, var(--x-hi), 0 10px 22px -14px var(--x-shade);
+        }
+
+        /* footer: tombol Download sama dengan tombol Rekap Excel di toolbar */
+        html body #exportModal button[onclick*="confirmExportExcel"] {
+            min-height: 42px; padding: 0 18px; border-radius: 12px; border: 0 !important;
+            font-size: 12.5px; font-weight: 700; color: #fff !important; cursor: pointer;
+            background: linear-gradient(115deg, #2f9484, #3a8fae) !important;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 10px 18px -10px rgba(40,140,150,.8) !important;
+            transition: translate .2s, filter .2s, box-shadow .2s;
+        }
+        html body #exportModal button[onclick*="confirmExportExcel"]:hover { translate: 0 -1px; filter: brightness(1.07); box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 0 24px -2px rgba(58,143,174,.8), 0 14px 22px -10px rgba(40,140,150,.9) !important; }
+        html body #exportModal button[onclick*="confirmExportExcel"]:disabled { opacity: .5; cursor: not-allowed; translate: 0; }
+        html body #exportModal button[onclick*="closeExport"] {
+            min-height: 42px; padding: 0 16px; border-radius: 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+            color: var(--x-text); background-color: var(--gg-chip, rgba(255,255,255,.62)); border: 1px solid var(--x-edge);
+            box-shadow: var(--x-hi); transition: border-color .2s, box-shadow .2s;
+        }
+        html body #exportModal button[onclick*="closeExport"]:hover { border-color: var(--x-glow); box-shadow: var(--x-hi), 0 0 18px -4px var(--x-glow); }
+
+        @media (max-width: 420px) { .sns-exp-dates { grid-template-columns: 1fr; } }
+        @media (prefers-reduced-motion: reduce) { #exportModal *, .sns-exp-dates { transition: none !important; animation: none !important; } }
+    </style>
 </head>
 
 <body
@@ -5601,6 +5753,48 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
             if (!move()) document.addEventListener('DOMContentLoaded', move);
         })();
     </script>
+    <script>
+        /* SNS EXPORT — blok Custom tanggal dipindah ke atas "Cakupan Project / Board",
+           dan state terpilih kartu periode diberi aria-pressed untuk styling. */
+        (function snsExportModalLayout() {
+            function place() {
+                const modal = document.getElementById('exportModal');
+                const wrap = document.getElementById('exportCustomWrap');
+                const preset = modal && modal.querySelector('.exp-period-btn:not(#exportCustomPeriod)');
+                if (!modal || !wrap || !preset) return false;
+                if (wrap.dataset.placed) return true;
+                const walker = document.createTreeWalker(modal, NodeFilter.SHOW_TEXT);
+                let label = null;
+                while (walker.nextNode()) {
+                    if (/cakupan\s+project/i.test(walker.currentNode.nodeValue)) { label = walker.currentNode.parentElement; break; }
+                }
+                if (!label) return false;
+                let sec = label;
+                while (sec.parentElement && !sec.parentElement.contains(preset)) sec = sec.parentElement;
+                if (!sec.parentElement || sec === wrap) return false;
+                sec.parentElement.insertBefore(wrap, sec);
+                wrap.dataset.placed = '1';
+                return true;
+            }
+            function syncSelected(key) {
+                document.querySelectorAll('#exportModal .exp-period-btn').forEach(b => {
+                    b.setAttribute('aria-pressed', String(!!key && b.dataset.expPeriod === String(key)));
+                });
+                const d = document.getElementById('exportCustomDates');
+                if (d && key) d.hidden = String(key) !== 'custom';
+            }
+            function wrapSelect() {
+                const orig = window.selectExportPeriod;
+                if (typeof orig !== 'function' || orig.__snsWrapped) return;
+                const fn = function (key) { const r = orig.apply(this, arguments); syncSelected(key); return r; };
+                fn.__snsWrapped = true;
+                window.selectExportPeriod = fn;
+            }
+            function init() { place(); wrapSelect(); }
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+            else init();
+        })();
+    </script>
 </body>
 
-</html>
+</html> 

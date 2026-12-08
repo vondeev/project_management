@@ -44,25 +44,39 @@ async function applyCustomDateRange(event) {
 }
 
 function exportDateQuery() {
-    return new URLSearchParams(selectedTimeFilter === 'custom' && customDateRange
-        ? customDateRange : {period: selectedExportPeriod});
+    return new URLSearchParams(selectedExportPeriod === 'custom'
+        ? {period: 'custom', start_date: document.getElementById('exportStartDate').value,
+            end_date: document.getElementById('exportEndDate').value}
+        : {period: selectedExportPeriod});
 }
 
 const originalSelectExportPeriod = selectExportPeriod;
 selectExportPeriod = function (period) {
-    const custom = selectedTimeFilter === 'custom' && customDateRange;
-    originalSelectExportPeriod(custom ? 'custom' : period);
-    document.querySelectorAll('.exp-period-btn').forEach(button => { button.disabled = Boolean(custom); });
-    let label = document.getElementById('exportCustomDateLabel');
-    if (!label) {
-        label = document.createElement('p');
-        label.id = 'exportCustomDateLabel';
-        label.className = 'text-xs font-semibold text-slate-600 dark:text-slate-300';
-        document.querySelector('.exp-period-btn').parentElement.after(label);
-    }
-    label.hidden = !custom;
-    label.textContent = custom ? `Custom: ${custom.start_date} s/d ${custom.end_date}` : '';
+    originalSelectExportPeriod(period);
+    document.getElementById('exportCustomDates').hidden = period !== 'custom';
+    const customButton = document.getElementById('exportCustomPeriod');
+    customButton.classList.toggle('border-emerald-500', period === 'custom');
+    customButton.classList.toggle('bg-emerald-50/80', period === 'custom');
 };
+
+function exportFilterQuery() {
+    const scope = document.getElementById('exportBoardScope').value;
+    const pic = document.getElementById('exportPicScope').value;
+    const query = exportDateQuery();
+    if (scope && scope !== 'ALL') query.set('project', scope);
+    if (pic) query.set('pic', pic);
+    return query;
+}
+
+function validExportDates() {
+    const start = document.getElementById('exportStartDate').value;
+    const end = document.getElementById('exportEndDate').value;
+    const valid = selectedExportPeriod !== 'custom' || (start && end && start <= end);
+    const error = document.getElementById('exportFilterError');
+    error.hidden = Boolean(valid);
+    error.textContent = valid ? '' : 'Isi tanggal awal dan akhir; tanggal akhir tidak boleh sebelum tanggal awal.';
+    return valid;
+}
 
 function formatTaskTimestamp(value) {
     if (!value) return 'Tidak diketahui';
@@ -350,6 +364,15 @@ openNewBoardModal = function () {
 const originalOpenExport = openExportModal;
 openExportModal = function () {
     originalOpenExport();
+    const boardsSelect = document.getElementById('exportBoardScope');
+    boardsSelect.insertBefore(new Option('Tanpa filter project (semua board)', ''), boardsSelect.firstChild);
+    boardsSelect.value = '';
+    const picSelect = document.getElementById('exportPicScope');
+    picSelect.replaceChildren(new Option('Semua PIC', ''), ...itflowData.exportMembers.map(member => new Option(`${member.name} (${member.nip})${member.is_active ? '' : ' - Nonaktif'}`, member.id)));
+    picSelect.value = '';
+    document.getElementById('exportStartDate').value = '';
+    document.getElementById('exportEndDate').value = '';
+    document.getElementById('exportFilterError').hidden = true;
     updateExportPreviewCount();
 };
 
@@ -553,11 +576,9 @@ populateDetailAssigneeOptions = function () {
 
 updateExportPreviewCount = async function () {
     const badge = document.getElementById('exportMatchedCountBadge');
-    const scope = document.getElementById('exportBoardScope').value;
-    const query = exportDateQuery();
+    if (!validExportDates()) { badge.textContent = '—'; return; }
+    const query = exportFilterQuery();
     query.set('preview', '1');
-    if (scope !== 'ALL') query.set('project', scope);
-    if (selectedAssigneeFilter) query.set('pic', selectedAssigneeFilter);
     try {
         const result = await boardRequest(`/export?${query}`);
         badge.textContent = `${result.count} Task`;
@@ -637,10 +658,8 @@ initSortable = function () {
 };
 
 confirmExportExcel = function () {
-    const scope = document.getElementById('exportBoardScope').value;
-    const query = exportDateQuery();
-    if (scope !== 'ALL') query.set('project', scope);
-    if (selectedAssigneeFilter) query.set('pic', selectedAssigneeFilter);
+    if (!validExportDates()) return;
+    const query = exportFilterQuery();
     closeExportModal();
     window.location.href = `/board/api/export?${query}`;
 };
