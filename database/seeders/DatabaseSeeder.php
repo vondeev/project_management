@@ -30,6 +30,7 @@ class DatabaseSeeder extends Seeder
             ['2307640531', 'DIMAS TRI SAPUTRA', 'it_staff'],
             ['2403780745', 'MOCHAMMAD ATHAR RIZALDI', 'it_staff'],
             ['0226101538', 'DESY NURSALSABILA', 'it_staff'],
+            ['ManagerIT', 'REZZA PRATAMA', 'atl'],
         ];
 
         $userIds = [];

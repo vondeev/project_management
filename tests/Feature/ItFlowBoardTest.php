@@ -18,6 +18,105 @@ class ItFlowBoardTest extends TestCase
         return User::findOrFail($id);
     }
 
+    public function test_custom_dates_are_inclusive_and_shared_by_board_and_excel(): void
+    {
+        $atl = $this->user('atl', '0000000901');
+        $project = $this->actingAs($atl)->postJson('/board/api/projects', ['name' => 'Date Range', 'prefix' => 'RNG'])->json();
+        $ids = [];
+        foreach (['2026-11-01 23:59:59', '2026-11-02 00:00:00', '2026-11-03 23:59:59', '2026-11-04 00:00:00'] as $index => $date) {
+            $task = $this->postJson('/board/api/tasks', ['project_id' => $project['id'], 'title' => 'Range '.$index,
+                'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high', 'assignee_id' => $atl->id])->assertCreated()->json();
+            $ids[] = $task['id'];
+            DB::table('tasks')->where('id', $task['id'])->update(['created_at' => $date]);
+        }
+        $range = 'period=custom&start_date=2026-11-02&end_date=2026-11-03';
+        $this->getJson('/board?'.$range)->assertOk()->assertJsonCount(2, 'task_ids')
+            ->assertJsonFragment(['task_ids' => [$ids[1], $ids[2]]]);
+        $this->get('/board?'.$range)->assertOk()->assertViewHas('total', 2);
+        $this->getJson('/board/api/export?preview=1&project=RNG&'.$range)->assertOk()->assertJsonPath('count', 2);
+        $response = $this->get('/board/api/export?'.$range)->assertOk();
+        $zip = new \ZipArchive;
+        $zip->open($response->baseResponse->getFile()->getPathname());
+        $strings = $zip->getFromName('xl/sharedStrings.xml');
+        $this->assertStringContainsString('Range 1', $strings);
+        $this->assertStringContainsString('Range 2', $strings);
+        $this->assertStringNotContainsString('Range 0', $strings);
+        $this->assertStringNotContainsString('Range 3', $strings);
+        $zip->close();
+        $this->getJson('/board/api/export?preview=1&period=all&start_date=invalid')->assertOk()->assertJsonPath('count', 4);
+        $this->getJson('/board?period=custom&start_date=2026-11-02&end_date=2026-11-02')
+            ->assertOk()->assertJsonCount(1, 'task_ids');
+        $this->travelTo(\Carbon\Carbon::parse('2026-11-04 12:00:00'));
+        foreach (['1d' => 2, '7d' => 4, '30d' => 4] as $period => $count) {
+            $this->getJson('/board/api/export?preview=1&period='.$period.'&start_date=invalid')
+                ->assertOk()->assertJsonPath('count', $count);
+        }
+        $this->travelBack();
+        $staff = $this->user('it_staff', '0000000903');
+        $this->actingAs($staff)->getJson('/board?'.$range)->assertOk()->assertJsonCount(0, 'task_ids');
+        $this->getJson('/board/api/export?'.$range)->assertForbidden();
+        DB::table('tasks')->whereIn('id', $ids)->delete();
+    }
+
+    public function test_custom_dates_validate_on_board_and_export(): void
+    {
+        $this->actingAs($this->user('atl', '0000000902'));
+        foreach (['/board?', '/board/api/export?preview=1&'] as $endpoint) {
+            $this->getJson($endpoint.'period=custom')->assertUnprocessable()->assertJsonValidationErrors(['start_date', 'end_date']);
+            $this->getJson($endpoint.'period=custom&start_date=2026-11-04&end_date=2026-11-03')
+                ->assertUnprocessable()->assertJsonValidationErrors('end_date');
+            $this->getJson($endpoint.'period=custom&start_date=2026-02-30&end_date=2026-11-03')
+                ->assertUnprocessable()->assertJsonValidationErrors('start_date');
+        }
+    }
+
+    public function test_atl_and_manager_it_share_access_but_have_distinct_badges(): void
+    {
+        config(['itflow.cross_team_reader_id' => null, 'itflow.export_reader_id' => null]);
+        $atl = $this->user('atl', '0000000201');
+        $manager = $this->user('manager_it', '0000000202');
+        $tl = $this->user('tl', '0000000203');
+        $staff = $this->user('it_staff', '0000000204');
+
+        foreach ([$atl, $manager] as $admin) {
+            $this->actingAs($admin)->get('/board')->assertOk()
+                ->assertSee('navDashboardBtn')->assertSee('Manajemen User')
+                ->assertSee("if (!itflowData.canExport) {", false)
+                ->assertSee($admin->role === 'atl' ? 'Area Team Leader (ATL)' : 'Manager IT');
+            $this->get('/dashboard')->assertOk()->assertSee('dashboardPeriods');
+            $this->getJson('/dashboard/api')->assertOk();
+            $this->getJson('/board/api/users')->assertOk();
+            $this->get('/board/api/export')->assertOk();
+            $this->getJson('/board/api/export?period=all&preview=1')->assertOk();
+            $this->getJson('/board/api/meta')->assertOk()->assertJsonFragment(['role' => 'manager_it']);
+        }
+
+        $this->actingAs($manager)->postJson('/board/api/users', [
+            'name' => 'Manager Created Staff', 'nip' => '0000000206', 'role' => 'it_staff',
+            'password' => 'password123', 'assignment_mode' => 'atl', 'tl_ids' => [],
+        ])->assertCreated();
+
+        $created = $this->actingAs($atl)->postJson('/board/api/users', [
+            'name' => 'New Manager IT', 'nip' => '0000000205', 'role' => 'manager_it',
+            'password' => 'password123', 'assignment_mode' => 'atl', 'tl_ids' => [],
+        ])->assertCreated()->assertJsonPath('role', 'manager_it')->json();
+        $this->actingAs($manager)->patchJson('/board/api/users/'.$atl->id, [])->assertForbidden();
+        $this->deleteJson('/board/api/users/'.$created['id'])->assertForbidden();
+        $this->actingAs($atl)->patchJson('/board/api/users/'.$manager->id, [])->assertForbidden();
+        $this->deleteJson('/board/api/users/'.$manager->id)->assertForbidden();
+
+        foreach ([$tl, $staff] as $member) {
+            $this->actingAs($member)->get('/board')->assertOk()->assertDontSee('id="navDashboardBtn"', false);
+            $this->get('/dashboard')->assertForbidden();
+            $this->getJson('/dashboard/api')->assertForbidden();
+            $this->getJson('/board/api/users')->assertForbidden();
+            $this->postJson('/board/api/users', [])->assertForbidden();
+            $this->patchJson('/board/api/users/'.$created['id'], [])->assertForbidden();
+            $this->deleteJson('/board/api/users/'.$created['id'])->assertForbidden();
+            $this->get('/board/api/export')->assertForbidden();
+        }
+    }
+
     public function test_only_atl_can_manage_users_and_history_blocks_permanent_delete(): void
     {
         $atl = $this->user('atl', '0000000101');
@@ -73,6 +172,7 @@ class ItFlowBoardTest extends TestCase
             $this->get($path)->assertOk()
                 ->assertSee('navAllBoardsBtn')->assertSee('navDashboardBtn')
                 ->assertSee('sidebarProjectTree')->assertSee('currentUserName')
+                ->assertSee('sidebarToggleBtn')->assertSee('toggleWorkspaceSidebar()')
                 ->assertSee('toggleDarkMode()')->assertSee('itflow/board.css')
                 ->assertSee('itflow/dashboard.css')->assertSee('DSH');
         }
@@ -158,23 +258,30 @@ class ItFlowBoardTest extends TestCase
         $task = $this->postJson('/board/api/tasks', ['project_id' => $project['id'], 'sub_project_id' => null,
             'title' => 'PIC task', 'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high',
             'assignee_id' => $firstPic->id])->assertCreated()->json();
+        DB::table('tasks')->where('id', $task['id'])->update(['created_at' => '2026-11-24 01:00:00']);
 
-        $before = $this->getJson('/dashboard/api?period=7d')->assertOk()->json('workload');
-        $this->assertSame(['pic_id' => $firstPic->id, 'pic' => 'PIC Pertama', 'todo' => 1, 'in_progress' => 0], $before[0]);
-        $list = $this->getJson('/dashboard/api?period=7d&workload=1&pic='.$firstPic->id)->assertOk()->json();
+        $before = $this->getJson('/dashboard/api?period=all')->assertOk()->json('workload');
+        $this->assertSame(['pic_id' => $firstPic->id, 'pic' => 'PIC Pertama', 'todo' => 1, 'in_progress' => 0, 'done' => 0], $before[0]);
+        $list = $this->getJson('/dashboard/api?period=all&workload=1&pic='.$firstPic->id)->assertOk()->json();
         $this->assertSame($before[0]['todo'] + $before[0]['in_progress'], $list['count']);
         $this->assertSame('PIC Pertama', $list['tasks'][0]['pic']);
 
         $this->patchJson('/board/api/tasks/'.$task['id'], ['title' => 'PIC task', 'status' => 'in_progress',
             'sub_project_id' => null, 'category' => 'maintenance', 'priority' => 'high',
             'assignee_id' => $secondPic->id])->assertOk();
-        $after = $this->getJson('/dashboard/api?period=7d')->assertOk()->json('workload');
-        $this->assertSame(['pic_id' => $secondPic->id, 'pic' => 'PIC Kedua', 'todo' => 0, 'in_progress' => 1], $after[0]);
-        $this->getJson('/dashboard/api?period=7d&workload=1&pic='.$firstPic->id)->assertJsonPath('count', 0);
-        $this->getJson('/dashboard/api?period=7d&workload=1&pic='.$secondPic->id)->assertJsonPath('count', 1)->assertJsonPath('tasks.0.id', $task['id']);
+        $after = $this->getJson('/dashboard/api?period=all')->assertOk()->json('workload');
+        $this->assertSame(['pic_id' => $secondPic->id, 'pic' => 'PIC Kedua', 'todo' => 0, 'in_progress' => 1, 'done' => 0], $after[0]);
+        $this->getJson('/dashboard/api?period=all&workload=1&pic='.$firstPic->id)->assertJsonPath('count', 0);
+        $this->getJson('/dashboard/api?period=all&workload=1&pic='.$secondPic->id)->assertJsonPath('count', 1)->assertJsonPath('tasks.0.id', $task['id']);
+        $this->patchJson('/board/api/tasks/'.$task['id'].'/status', ['status' => 'done'])->assertOk();
+        $resolved = $this->getJson('/dashboard/api?period=all')->assertOk()->json('workload');
+        $this->assertSame(['pic_id' => $secondPic->id, 'pic' => 'PIC Kedua', 'todo' => 0, 'in_progress' => 0, 'done' => 1], $resolved[0]);
+        $this->getJson('/dashboard/api?period=all&workload=1&pic='.$secondPic->id)
+            ->assertJsonPath('count', 1)->assertJsonPath('tasks.0.status', 'done');
         DB::table('tasks')->where('id', $task['id'])->delete();
         $this->travelBack();
     }
+
 
     public function test_project_task_detail_and_role_access_persist(): void
     {
@@ -211,10 +318,12 @@ class ItFlowBoardTest extends TestCase
             'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high', 'assignee_id' => $staff->id])->assertStatus(422);
         $this->postJson('/board/api/tasks', ['project_id' => $project['id'], 'sub_project_id' => $sub->id, 'title' => 'Invalid',
             'status' => 'todo', 'category' => 'development', 'priority' => 'high', 'assignee_id' => $staff->id])->assertStatus(422);
-        $this->get('/board')->assertOk()->assertSee('mainAppContainer')->assertSee('detailModal')->assertSee('newBoardModal');
+        $this->get('/board')->assertOk()->assertSee('mainAppContainer')->assertSee('detailModal')->assertSee('newBoardModal')
+            ->assertSee('<style id="sns-fluent">', false)->assertSee("classList.add('sns-boot')", false)
+            ->assertSee('id="sns-chrome"', false)->assertSee('id="sns-light"', false);
     }
 
-    public function test_atl_can_download_three_sheet_excel(): void
+    public function test_atl_can_download_four_sheet_excel(): void
     {
         $atl = $this->user('atl', '0000000004');
         $response = $this->actingAs($atl)->get('/board/api/export?period=1d');
@@ -222,7 +331,93 @@ class ItFlowBoardTest extends TestCase
         $path = $response->baseResponse->getFile()->getPathname();
         $this->assertSame('PK', file_get_contents($path, false, null, 0, 2));
         $workbook = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
-        $this->assertSame(['Rekap Detail Task', 'Rekap Kinerja PIC', 'Rekap Per Project'], $workbook->getSheetNames());
+        $this->assertSame(['Rekap Detail Task', 'Rekap Kinerja PIC', 'Rekap Per Project', 'Rekap Per Sub-Project'], $workbook->getSheetNames());
+    }
+
+    public function test_excel_sub_project_recap_respects_project_and_period(): void
+    {
+        $atl = $this->user('atl', '0000000904');
+        $project = $this->actingAs($atl)->postJson('/board/api/projects', ['name' => 'Export Board', 'prefix' => 'EXP'])->assertCreated()->json();
+        $otherProject = $this->postJson('/board/api/projects', ['name' => 'Other Board', 'prefix' => 'OTH'])->assertCreated()->json();
+        $subId = DB::table('sub_projects')->insertGetId(['project_id' => $project['id'], 'name' => 'Active Export']);
+        DB::table('sub_projects')->insert(['project_id' => $project['id'], 'name' => 'Empty Export']);
+        DB::table('sub_projects')->insert(['project_id' => $otherProject['id'], 'name' => 'Excluded Export']);
+        foreach ([[$subId, 'done'], [$subId, 'todo'], [null, 'in_progress'], [$subId, 'done']] as $index => [$subProjectId, $status]) {
+            $task = $this->postJson('/board/api/tasks', ['project_id' => $project['id'], 'sub_project_id' => $subProjectId,
+                'title' => 'Export '.$index, 'status' => $status, 'category' => 'maintenance', 'priority' => 'high',
+                'assignee_id' => $atl->id])->assertCreated()->json();
+            DB::table('tasks')->where('id', $task['id'])->update(['created_at' => $index === 3 ? '2026-11-01 12:00:00' : '2026-11-02 12:00:00']);
+        }
+
+        $response = $this->get('/board/api/export?project=EXP&period=custom&start_date=2026-11-02&end_date=2026-11-02')->assertOk();
+        $workbook = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname());
+        $sheet = $workbook->getSheetByName('Rekap Per Sub-Project');
+        $this->assertSame([
+            ['EXP', 'Export Board', 'Active Export', 2, 1, null, 1, '50%'],
+            ['EXP', 'Export Board', 'Empty Export', null, null, null, null, '0%'],
+            ['EXP', 'Export Board', 'Tanpa Sub-Project', 1, null, 1, null, '0%'],
+            ['TOTAL', '1 Project', '2 Sub-Project', 3, 1, 1, 1, '33%'],
+        ], $sheet->rangeToArray('A5:H8', null, false, false));
+        $this->assertSame(8, $sheet->getHighestRow());
+        DB::table('tasks')->where('project_id', $project['id'])->delete();
+    }
+
+    public function test_excel_exports_task_lifecycle_details_and_delivery_counts(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-03 12:00:00', 'Asia/Jakarta'));
+        $atl = $this->user('atl', '0000000905');
+        $project = $this->actingAs($atl)->postJson('/board/api/projects', ['name' => 'Delivery Board', 'prefix' => 'DLV',
+            'sub_projects' => ['Delivery Sub']])->assertCreated()->json();
+        $subId = DB::table('sub_projects')->where('project_id', $project['id'])->value('id');
+        $cases = [
+            ['done', '2026-12-02', '2026-12-02 16:59:59', 'Selesai On Time'],
+            ['done', '2026-12-02', '2026-12-02 17:00:00', 'Selesai Terlambat'],
+            ['in_progress', '2026-12-02', null, 'Overdue Aktif'],
+            ['todo', '2026-12-03', null, 'Belum Jatuh Tempo / Tanpa Deadline'],
+            ['done', '2026-12-02', null, 'Tidak Dapat Ditentukan'],
+            ['todo', null, null, 'Belum Jatuh Tempo / Tanpa Deadline'],
+        ];
+        foreach ($cases as $index => [$status, $dueDate, $completedAt, $label]) {
+            $task = $this->postJson('/board/api/tasks', ['project_id' => $project['id'], 'sub_project_id' => $subId,
+                'title' => 'Delivery '.$index, 'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high',
+                'assignee_id' => $atl->id])->assertCreated()->json();
+            DB::table('tasks')->where('id', $task['id'])->update(['status' => $status, 'due_date' => $dueDate,
+                'completed_at' => $completedAt, 'started_at' => '2026-12-01 01:02:03', 'start_date' => '2026-12-01',
+                'original_due_date' => '2026-12-01', 'description' => 'Full description', 'completion_notes' => 'Verified result',
+                'blocked_reason' => 'Waiting approval', 'jira_issue_id' => 'JIRA-'.$index]);
+        }
+        DB::table('task_comments')->insert(['task_id' => $task['id'], 'user_id' => $atl->id, 'body' => 'Export comment',
+            'created_at' => now(), 'updated_at' => now()]);
+        DB::table('task_histories')->insert(['task_id' => $task['id'], 'changed_by' => $atl->id, 'changed_field' => 'due_date',
+            'old_value' => '2026-12-01', 'new_value' => '2026-12-02', 'reason' => 'Approved extension', 'changed_at' => '2026-12-02 01:00:00']);
+
+        $response = $this->get('/board/api/export?project=DLV&period=all')->assertOk();
+        $workbook = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname());
+        $detail = $workbook->getSheetByName('Rekap Detail Task');
+        $this->assertSame('Mulai Aktual (started_at)', $detail->getCell('T6')->getValue());
+        $this->assertSame('Selesai Aktual (completed_at)', $detail->getCell('U6')->getValue());
+        foreach ($cases as $index => [$status, $dueDate, $completedAt, $label]) {
+            $row = $index + 7;
+            $this->assertSame('2026-12-01 08:02:03', $detail->getCell('T'.$row)->getValue());
+            $this->assertSame($label, $detail->getCell('Z'.$row)->getValue());
+        }
+        $this->assertSame('2026-12-02 23:59:59', $detail->getCell('U7')->getValue());
+        $this->assertSame('2026-12-03 00:00:00', $detail->getCell('U8')->getValue());
+        $this->assertSame('-', $detail->getCell('U11')->getValue());
+        $this->assertSame('Full description', $detail->getCell('O7')->getValue());
+        $this->assertSame($atl->nip, $detail->getCell('Q7')->getValue());
+        $this->assertSame('Verified result', $detail->getCell('V7')->getValue());
+        $this->assertSame('Waiting approval', $detail->getCell('W7')->getValue());
+        $this->assertStringContainsString('Export comment', $detail->getCell('AA12')->getValue());
+        $this->assertStringContainsString('due_date | 2026-12-01 -> 2026-12-02 | Approved extension', $detail->getCell('AB12')->getValue());
+        foreach (['Rekap Kinerja PIC' => 'K', 'Rekap Per Project' => 'I', 'Rekap Per Sub-Project' => 'I'] as $name => $column) {
+            $sheet = $workbook->getSheetByName($name);
+            $end = $column === 'K' ? 'O' : 'M';
+            $this->assertSame([[1, 1, 1, 2, 1]], $sheet->rangeToArray($column.'5:'.$end.'5', null, false, false));
+            $last = $sheet->getHighestRow();
+            $this->assertSame([[1, 1, 1, 2, 1]], $sheet->rangeToArray($column.$last.':'.$end.$last, null, false, false));
+        }
+        $this->travelBack();
     }
 
     public function test_general_task_survives_board_reload_edit_and_excel(): void
