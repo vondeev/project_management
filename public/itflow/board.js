@@ -1,4 +1,4 @@
-const boardApi = '/board/api';
+const boardApi = (itflowData.workspace === 'finance' ? '/finance' : '') + '/board/api';
 const boardHeaders = {'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content};
 let boardTimezone = itflowData.application_timezone || 'Asia/Jakarta';
 
@@ -31,7 +31,7 @@ async function applyCustomDateRange(event) {
     const request = ++customDateRequest;
     const range = {period: 'custom', start_date: start.value, end_date: end.value};
     try {
-        const response = await fetch(`/board?${new URLSearchParams(range)}`, {headers: boardHeaders});
+        const response = await fetch(`${itflowData.workspace === 'finance' ? '/finance' : ''}/board?${new URLSearchParams(range)}`, {headers: boardHeaders});
         const result = await response.json();
         if (!response.ok) throw new Error(Object.values(result.errors || {}).flat()[0] || result.message);
         if (request !== customDateRequest || selectedTimeFilter !== 'custom') return;
@@ -227,7 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try { await action(); closeBoardModal(); } catch (error) { modalAction = action; confirm.disabled = false; confirm.classList.remove('is-busy'); confirm.textContent = label; showToast(error.message, 'error'); }
     });
     const userDialog = document.getElementById('userManagementModal');
-    if (['atl', 'manager_it'].includes(currentRole) && userDialog) {
+    if (['atl', 'manager_it', 'developer'].includes(currentRole) && userDialog) {
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'user-management-trigger'; button.textContent = 'Manajemen User';
         button.addEventListener('click', openUserManagement);
@@ -248,7 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
 let managedUsers = [], managedTls = [];
 async function openUserManagement() {
     const dialog = document.getElementById('userManagementModal');
-    if (!dialog || !['atl', 'manager_it'].includes(currentRole)) return;
+    if (!dialog || !['atl', 'manager_it', 'developer'].includes(currentRole)) return;
     const list = document.getElementById('userManagementList');
     const error = document.getElementById('userManagementError');
     if (! dialog.open) {
@@ -277,8 +277,8 @@ function renderManagedUsers() {
     const container = document.getElementById('userManagementList');
     container.replaceChildren();
     managedUsers.forEach(user => {
-        const protectedRole = ['atl', 'manager_it'].includes(user.role);
-        const roleLabel = user.role === 'tl' ? 'TL' : user.role === 'it_staff' ? 'Staff' : user.role === 'manager_it' ? 'Manager IT' : 'ATL';
+        const protectedRole = ['atl', 'manager_it', 'developer'].includes(user.role);
+        const roleLabel = user.role === 'tl' ? 'TL' : user.role === 'it_staff' ? 'Staff' : user.role === 'manager_it' ? 'Manager IT' : user.role === 'developer' ? 'Developer' : 'ATL';
         const row = document.createElement('div'); row.className = 'managed-user-row'; row.dataset.userId = user.id;
         const select = document.createElement('button'); select.type = 'button'; select.className = 'managed-user-select';
         const name = document.createElement('strong'); name.textContent = user.name; const detail = document.createElement('span'); detail.textContent = `${user.nip} · ${roleLabel} · ${user.is_active ? 'Aktif' : 'Nonaktif'}`; select.append(name, detail);
@@ -304,7 +304,7 @@ function filterManagedNip(event) { if (event.target.id !== 'managedUserNip') ret
 async function saveManagedUser(event) {
     event.preventDefault(); const form = event.currentTarget; setFormBusy(form, true); const error = document.getElementById('userManagementError'); error.textContent = '';
     const id = document.getElementById('managedUserId').value; const role = document.getElementById('managedUserRole').value; const assignment = document.querySelector('input[name="managedAssignment"]:checked')?.value || 'atl'; const payload = {name: document.getElementById('managedUserName').value.trim(), nip: document.getElementById('managedUserNip').value.trim(), role, password: document.getElementById('managedUserPassword').value, assignment_mode: assignment, tl_ids: [...document.querySelectorAll('input[name="managedTlIds"]:checked')].map(input => Number(input.value))};
-    if (!/^\d{10}$/.test(payload.nip)) { error.textContent = 'NIP harus tepat 10 digit angka.'; setFormBusy(form, false); return; }
+    if (!payload.nip || payload.nip.toLowerCase() === 'developer') { error.textContent = 'NIP wajib diisi dan tidak boleh Developer.'; setFormBusy(form, false); return; }
     if (!id && !payload.password) { error.textContent = 'Password wajib diisi untuk user baru.'; setFormBusy(form, false); return; }
     try { await boardRequest(id ? `/users/${id}` : '/users', id ? 'PATCH' : 'POST', payload); showToast('User berhasil disimpan.', 'success'); await openUserManagement(); } catch (requestError) { error.textContent = requestError.message; } finally { setFormBusy(form, false); }
 }
@@ -426,11 +426,11 @@ function setWorkspaceView(dashboard, updateUrl = true) {
     document.getElementById('itflowBoardToolbar').hidden = dashboard;
     document.getElementById('itflowBoardContent').hidden = dashboard;
     document.getElementById('activeScopeBoardBadge').classList.toggle('hidden', dashboard);
-    document.getElementById('activeScopeTitle').textContent = dashboard ? 'Dashboard' : selectedBoardFilter === 'ALL' ? 'Semua Board IT' : boards[selectedBoardFilter] || selectedBoardFilter;
+    document.getElementById('activeScopeTitle').textContent = dashboard ? 'Dashboard' : selectedBoardFilter === 'ALL' ? (itflowData.workspace === 'finance' ? 'Semua Board Finance' : 'Semua Board IT') : boards[selectedBoardFilter] || selectedBoardFilter;
     document.getElementById('activeScopeSubSep').classList.toggle('hidden', dashboard || selectedSubProjectFilter === 'ALL');
     document.getElementById('activeScopeSubBadge').classList.toggle('hidden', dashboard || selectedSubProjectFilter === 'ALL');
     document.getElementById('navDashboardBtn')?.setAttribute('aria-current', dashboard ? 'page' : 'false');
-    if (updateUrl) history.pushState({dashboard}, '', dashboard ? '/dashboard' : '/board');
+    if (updateUrl) history.pushState({dashboard}, '', (itflowData.workspace === 'finance' ? '/finance' : '') + (dashboard ? '/dashboard' : '/board'));
     if (dashboard && typeof loadDashboard === 'function') loadDashboard();
 }
 
@@ -559,7 +559,7 @@ openDetailModal = async function (id) {
 const originalPopulateDetailAssignees = populateDetailAssigneeOptions;
 populateDetailAssigneeOptions = function () {
     originalPopulateDetailAssignees();
-    if (!itflowData.canReadAllTasks || ['atl', 'manager_it'].includes(currentRole)) return;
+    if (!itflowData.canReadAllTasks || ['atl', 'manager_it', 'developer'].includes(currentRole)) return;
     const selected = document.getElementById('detailAssigneeSelect');
     if (!selected || !draftTask) return;
     const outsideScope = !itflowData.assignableIds.includes(draftTask.assigneeId);
@@ -587,7 +587,7 @@ updateExportPreviewCount = async function () {
 
 saveDetailChanges = async function () {
     if (!activeTaskId || !draftTask) return;
-    if (itflowData.canReadAllTasks && !['atl', 'manager_it'].includes(currentRole)
+    if (itflowData.canReadAllTasks && !['atl', 'manager_it', 'developer'].includes(currentRole)
         && !itflowData.assignableIds.includes(draftTask.assigneeId)) return;
     if (!draftTask.title.trim()) { showToast('Judul task tidak boleh kosong.', 'error'); return; }
     // Read the date control directly as saving must also catch a cleared deadline.
@@ -621,7 +621,7 @@ saveDetailChanges = async function () {
 
 deleteCurrentTask = async function () {
     if (!activeTaskId) return;
-    if (itflowData.canReadAllTasks && !['atl', 'manager_it'].includes(currentRole)
+    if (itflowData.canReadAllTasks && !['atl', 'manager_it', 'developer'].includes(currentRole)
         && !itflowData.assignableIds.includes(draftTask.assigneeId)) return;
     confirmBoardDelete({type: 'task', name: `${draftTask.code} — ${draftTask.title}`, impact: 'Task, checklist, dan catatan terkait akan dihapus permanen.', onConfirm: async () => {
         await boardRequest(`/tasks/${activeTaskId}`, 'DELETE');
@@ -641,7 +641,7 @@ initSortable = function () {
                 const task = tasks.find(t => t.id === event.item.dataset.id);
                 const status = event.to.dataset.status;
                 if (!task || task.status === status) return;
-                if (itflowData.canReadAllTasks && !['atl', 'manager_it'].includes(currentRole)
+                if (itflowData.canReadAllTasks && !['atl', 'manager_it', 'developer'].includes(currentRole)
                     && !itflowData.assignableIds.includes(task.assigneeId)) { renderBoard(); return; }
                 try {
                     const updated = await boardRequest(`/tasks/${task.id}/status`, 'PATCH', {status});
@@ -650,8 +650,8 @@ initSortable = function () {
                         if (unfinished) showToast(`Perhatian: Masih ada ${unfinished} sub-task yang belum selesai pada ${task.code}.`, 'warning');
                     }
                     tasks[tasks.findIndex(item => item.id === task.id)] = toPrototypeTask(updated);
-                    renderBoard(); renderSidebarProjectTree();
-                } catch (error) { renderBoard(); showToast(error.message, 'error'); }
+                    renderBoard(); renderSidebarProjectTree(); initSortable();
+                } catch (error) { renderBoard(); initSortable(); showToast(error.message, 'error'); }
             }});
         sortableInstances.push(instance);
     });
@@ -661,7 +661,7 @@ confirmExportExcel = function () {
     if (!validExportDates()) return;
     const query = exportFilterQuery();
     closeExportModal();
-    window.location.href = `/board/api/export?${query}`;
+    window.location.href = `${boardApi}/export?${query}`;
 };
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -714,10 +714,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.body.classList.contains('dashboard-mode')) setWorkspaceView(false);
     });
     if (dashboardLink) {
-        setWorkspaceView(location.pathname === '/dashboard', false);
+        setWorkspaceView(location.pathname.endsWith('/dashboard'), false);
     }
     window.addEventListener('popstate', () => {
-        if (dashboardLink) setWorkspaceView(location.pathname === '/dashboard', false);
+        if (dashboardLink) setWorkspaceView(location.pathname.endsWith('/dashboard'), false);
     });
     const detailId = new URLSearchParams(location.search).get('task');
     if (detailId && /^\d+$/.test(detailId)) openDetailModal(detailId);

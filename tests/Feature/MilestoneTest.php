@@ -4,14 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Tests\IsolatedDatabase;
 use Tests\TestCase;
 
 class MilestoneTest extends TestCase
 {
-    use DatabaseMigrations;
+    use IsolatedDatabase;
 
     private User $manager;
 
@@ -32,11 +31,6 @@ class MilestoneTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Restricted milestone links must go before the nullable-subproject rollback cleanup.
-        if (Schema::hasTable('milestone_task')) {
-            DB::table('milestone_task')->delete();
-        }
-        DB::table('tasks')->delete();
         $this->travelBack();
         parent::tearDown();
     }
@@ -49,6 +43,7 @@ class MilestoneTest extends TestCase
             'role' => $role, 'password' => bcrypt('unused'), 'is_active' => $active,
             'created_at' => now(), 'updated_at' => now(),
         ]);
+        DB::table('workspace_memberships')->insertOrIgnore(['user_id' => $id, 'workspace' => 'it']);
 
         return User::findOrFail($id);
     }

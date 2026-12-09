@@ -57,6 +57,7 @@ class ManagementReportTest extends TestCase
             'role' => $role, 'password' => bcrypt('unused'), 'is_active' => true,
             'created_at' => now(), 'updated_at' => now(),
         ], $values));
+        DB::table('workspace_memberships')->insertOrIgnore(['user_id' => $id, 'workspace' => 'it']);
 
         return User::findOrFail($id);
     }

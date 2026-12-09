@@ -60,8 +60,10 @@ class ItFlowBoardApiController extends Controller
     public function meta(Request $request): JsonResponse
     {
         $user = $request->user();
-        $projects = DB::table('projects')->orderBy('id')->get(['id', 'prefix', 'name']);
-        $subProjects = DB::table('sub_projects')->orderBy('id')->get(['id', 'project_id', 'name']);
+        $projects = DB::table('projects')->where('workspace', $request->attributes->get('itflow_workspace', 'it'))
+            ->orderBy('id')->get(['id', 'prefix', 'name']);
+        $subProjects = DB::table('sub_projects')->whereIn('project_id', $projects->pluck('id'))
+            ->orderBy('id')->get(['id', 'project_id', 'name']);
         $assignees = Task::readableAssignees($user)->orderBy('name')->get(['id', 'name', 'nip', 'role']);
 
         return response()->json(compact('projects', 'subProjects', 'assignees'));
@@ -70,32 +72,47 @@ class ItFlowBoardApiController extends Controller
     public function users(Request $request): JsonResponse
     {
         abort_unless($this->canManageWorkspace($request), 403);
+        $workspace = $request->attributes->get('itflow_workspace', 'it');
 
         return response()->json([
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'nip', 'role', 'is_active'])
+            'users' => User::query()->whereIn('id', DB::table('workspace_memberships')->where('workspace', $workspace)->select('user_id'))
+                ->orderBy('name')->get(['id', 'name', 'nip', 'role', 'is_active'])
                 ->map(fn (User $user) => [
                     'id' => $user->id, 'name' => $user->name, 'nip' => $user->nip,
                     'role' => $user->role, 'is_active' => $user->is_active,
-                    'tl_ids' => DB::table('tl_staff')->where('staff_id', $user->id)->pluck('tl_id')->values(),
+                    'tl_ids' => DB::table('tl_staff')->where('staff_id', $user->id)
+                        ->whereIn('tl_id', DB::table('workspace_memberships')->where('workspace', $workspace)->select('user_id'))
+                        ->pluck('tl_id')->values(),
                     'has_history' => DB::table('tasks')->where(fn ($q) => $q->where('assignee_id', $user->id)->orWhere('reporter_id', $user->id))->exists() || DB::table('task_comments')->where('user_id', $user->id)->exists()
                         || DB::table('task_histories')->where('changed_by', $user->id)->exists()
                         || $this->hasProjectHistory($user->id),
                 ]),
-            'tls' => User::query()->where('role', 'tl')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'nip']),
+            'tls' => User::query()->whereIn('id', DB::table('workspace_memberships')->where('workspace', $workspace)->select('user_id'))
+                ->where('role', 'tl')->where('is_active', true)->orderBy('name')->get(['id', 'name', 'nip']),
         ]);
     }
 
     public function storeUser(Request $request): JsonResponse
     {
         abort_unless($this->canManageWorkspace($request), 403);
+        abort_if($request->input('role') === 'developer' && ! $request->user()->isDeveloper(), 403);
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'], 'nip' => ['required', 'string', 'regex:/\A[0-9]{10}\z/', 'unique:users,nip'],
+            'name' => ['required', 'string', 'max:255'], 'nip' => ['required', 'string', 'max:20', function ($attribute, $value, $fail) {
+                if (strcasecmp($value, 'Developer') === 0) {
+                    $fail('NIP Developer dicadangkan.');
+                }
+            }, 'unique:users,nip'],
             'role' => ['required', Rule::in(['manager_it', 'tl', 'it_staff'])], 'password' => ['required', 'string', 'min:8', 'max:255'],
+            'username' => ['prohibited'],
             'assignment_mode' => ['required', Rule::in(['atl', 'tl'])], 'tl_ids' => ['nullable', 'array'], 'tl_ids.*' => ['integer', 'distinct', 'exists:users,id'],
         ]);
         $this->validateTlIds($data['role'], $data['assignment_mode'], $data['tl_ids'] ?? []);
         $user = DB::transaction(function () use ($data): User {
-            $user = User::create(['name' => trim($data['name']), 'nip' => $data['nip'], 'role' => $data['role'], 'password' => Hash::make($data['password']), 'is_active' => true]);
+            $workspace = request()->attributes->get('itflow_workspace', 'it');
+            $user = User::create(['name' => trim($data['name']), 'nip' => $data['nip'], 'role' => $data['role'], 'password' => Hash::make($data['password']), 'is_active' => true,
+                'default_workspace' => $workspace]);
+            DB::table('workspace_memberships')->where('user_id', $user->id)->delete();
+            DB::table('workspace_memberships')->insert(['user_id' => $user->id, 'workspace' => $workspace]);
             $this->syncTlStaff($user, $data['tl_ids'] ?? []);
 
             return $user;
@@ -108,10 +125,20 @@ class ItFlowBoardApiController extends Controller
     {
         abort_unless($this->canManageWorkspace($request), 403);
         $model = User::findOrFail($user);
-        abort_if($model->canManageItflow(), 403, 'Akun ATL/Manager IT dilindungi.');
+        abort_unless($model->belongsToWorkspace($request->attributes->get('itflow_workspace', 'it')), 404);
+        abort_if(count($model->workspaces()) > 1, 403, 'Akun lintas workspace tidak dapat diubah melalui Manajemen User.');
+        abort_if($model->isDeveloper() && ! $request->user()->isDeveloper(), 403);
+        abort_if($model->canManageItflow() && ! $model->isDeveloper(), 403, 'Akun ATL/Manager IT dilindungi.');
+        abort_if($request->input('role') === 'developer' && ! $request->user()->isDeveloper(), 403);
+        abort_if($model->isDeveloper(), 403, 'Gunakan command Developer untuk mengelola akun Developer.');
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'], 'nip' => ['required', 'string', 'regex:/\A[0-9]{10}\z/', Rule::unique('users', 'nip')->ignore($model->id)],
+            'name' => ['required', 'string', 'max:255'], 'nip' => ['required', 'string', 'max:20', function ($attribute, $value, $fail) {
+                if (strcasecmp($value, 'Developer') === 0) {
+                    $fail('NIP Developer dicadangkan.');
+                }
+            }, Rule::unique('users', 'nip')->ignore($model->id)],
             'role' => ['required', Rule::in(['manager_it', 'tl', 'it_staff'])], 'password' => ['nullable', 'string', 'min:8', 'max:255'],
+            'username' => ['prohibited'],
             'assignment_mode' => ['required', Rule::in(['atl', 'tl'])], 'tl_ids' => ['nullable', 'array'], 'tl_ids.*' => ['integer', 'distinct', 'exists:users,id'],
         ]);
         $this->validateTlIds($data['role'], $data['assignment_mode'], $data['tl_ids'] ?? []);
@@ -131,6 +158,9 @@ class ItFlowBoardApiController extends Controller
     {
         abort_unless($this->canManageWorkspace($request), 403);
         $model = User::findOrFail($user);
+        abort_unless($model->belongsToWorkspace($request->attributes->get('itflow_workspace', 'it')), 404);
+        abort_if(count($model->workspaces()) > 1, 403, 'Akun lintas workspace tidak dapat dihapus atau dinonaktifkan melalui Manajemen User.');
+        abort_if($model->isDeveloper() && ! $request->user()->isDeveloper(), 403);
         abort_if($model->canManageItflow(), 403, 'Akun ATL/Manager IT dilindungi.');
         abort_if($model->id === $request->user()->id, 422, 'Akun yang sedang digunakan tidak dapat dihapus.');
         $hasHistory = DB::table('tasks')->where(fn ($query) => $query->where('assignee_id', $model->id)->orWhere('reporter_id', $model->id))->exists() || DB::table('task_comments')->where('user_id', $model->id)->exists()
@@ -151,7 +181,10 @@ class ItFlowBoardApiController extends Controller
 
     private function validateTlIds(string $role, string $assignmentMode, array $tlIds): void
     {
-        abort_if(in_array($role, ['manager_it', 'tl'], true) && ($assignmentMode !== 'atl' || $tlIds), 422, 'Pilihan relasi hanya tersedia untuk Staff.');
+        $workspace = request()->attributes->get('itflow_workspace', 'it');
+        abort_if($tlIds && User::query()->whereIn('id', $tlIds)->whereNotIn('id', DB::table('workspace_memberships')
+            ->where('workspace', $workspace)->select('user_id'))->exists(), 422, 'TL harus berada dalam workspace yang sama.');
+        abort_if(in_array($role, ['developer', 'manager_it', 'tl'], true) && ($assignmentMode !== 'atl' || $tlIds), 422, 'Pilihan relasi hanya tersedia untuk Staff.');
         abort_if($role === 'it_staff' && $assignmentMode === 'tl' && count($tlIds) < 1, 422, 'Pilih minimal satu TL.');
         abort_if($role === 'it_staff' && $assignmentMode === 'atl' && $tlIds, 422, 'Staff langsung ke ATL tidak boleh memiliki relasi TL.');
         abort_if($tlIds && User::query()->whereIn('id', $tlIds)->where('role', '!=', 'tl')->exists(), 422, 'Relasi hanya dapat menggunakan user TL.');
@@ -175,9 +208,10 @@ class ItFlowBoardApiController extends Controller
             'sub_projects' => ['nullable', 'array'], 'sub_projects.*' => ['string', 'max:150'],
         ], $planning->rules()));
         $project = DB::transaction(function () use ($data, $planning, $request) {
-            $id = DB::table('projects')->insertGetId(['name' => $data['name'], 'prefix' => strtoupper($data['prefix']), 'next_task_number' => 101, 'created_at' => now(), 'updated_at' => now()]);
+            $id = DB::table('projects')->insertGetId(['name' => $data['name'], 'prefix' => strtoupper($data['prefix']),
+                'workspace' => $request->attributes->get('itflow_workspace', 'it'), 'next_task_number' => 101, 'created_at' => now('UTC'), 'updated_at' => now('UTC')]);
             foreach (array_unique(array_filter(array_map('trim', $data['sub_projects'] ?? []))) as $name) {
-                DB::table('sub_projects')->insert(['project_id' => $id, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+                DB::table('sub_projects')->insert(['project_id' => $id, 'name' => $name, 'created_at' => now('UTC'), 'updated_at' => now('UTC')]);
             }
 
             $data['deadline_change_reason'] = $data['deadline_change_reason'] ?? 'Initial project plan';
@@ -190,10 +224,12 @@ class ItFlowBoardApiController extends Controller
 
     public function subProject(Request $request): JsonResponse
     {
+        abort_unless(DB::table('projects')->where('id', $request->input('project_id'))
+            ->where('workspace', $request->attributes->get('itflow_workspace', 'it'))->exists(), 404);
         $planning = app(ProjectPlanningService::class);
         $data = $request->validate(array_merge(['project_id' => ['required', 'integer', 'exists:projects,id'], 'name' => ['required', 'string', 'max:150', Rule::unique('sub_projects')->where('project_id', $request->input('project_id'))]], $planning->rules()));
         $item = DB::transaction(function () use ($data, $planning, $request) {
-            $id = DB::table('sub_projects')->insertGetId(['project_id' => $data['project_id'], 'name' => trim($data['name']), 'created_at' => now(), 'updated_at' => now()]);
+            $id = DB::table('sub_projects')->insertGetId(['project_id' => $data['project_id'], 'name' => trim($data['name']), 'created_at' => now('UTC'), 'updated_at' => now('UTC')]);
             $data['deadline_change_reason'] = $data['deadline_change_reason'] ?? 'Initial sub-project plan';
 
             return $planning->save('sub_projects', $id, $data, $request->user());
@@ -221,12 +257,16 @@ class ItFlowBoardApiController extends Controller
     public function destroyProject(int $project): JsonResponse
     {
         return DB::transaction(function () use ($project): JsonResponse {
-            $item = DB::table('projects')->where('id', $project)->lockForUpdate()->first();
+            $item = DB::table('projects')->where('id', $project)
+                ->where('workspace', request()->attributes->get('itflow_workspace', 'it'))->lockForUpdate()->first();
             abort_unless($item, 404);
             abort_if(DB::table('tasks')->where('project_id', $project)->exists(), 409, 'Project tidak dapat dihapus karena masih memiliki task.');
             abort_if(DB::table('sub_projects')->where('project_id', $project)->exists(), 409, 'Project tidak dapat dihapus karena masih memiliki sub-project.');
             abort_if(DB::table('milestones')->where('project_id', $project)->exists(), 409, 'Project memiliki riwayat milestone dan tidak dapat dihapus.');
             abort_if(DB::table('uat_sessions')->where('project_id', $project)->exists(), 409, 'Project memiliki riwayat UAT / Trial dan tidak dapat dihapus.');
+            DB::table('project_histories')->insert(['entity_type' => 'project', 'entity_id' => $project,
+                'changed_by' => request()->user()->id, 'changed_field' => 'workspace', 'old_value' => null,
+                'new_value' => $item->workspace, 'reason' => 'Workspace at deletion', 'changed_at' => now('UTC')]);
             DB::table('projects')->where('id', $project)->delete();
 
             return response()->json(['deleted' => true]);
@@ -238,6 +278,8 @@ class ItFlowBoardApiController extends Controller
         return DB::transaction(function () use ($subProject): JsonResponse {
             $item = DB::table('sub_projects')->where('id', $subProject)->lockForUpdate()->first();
             abort_unless($item, 404);
+            abort_unless(DB::table('projects')->where('id', $item->project_id)
+                ->where('workspace', request()->attributes->get('itflow_workspace', 'it'))->exists(), 404);
             abort_if(DB::table('tasks')->where('sub_project_id', $subProject)->exists(), 409, 'Sub-project tidak dapat dihapus karena masih memiliki task.');
             abort_if(DB::table('milestones')->where('sub_project_id', $subProject)->exists(), 409, 'Sub-project memiliki riwayat milestone dan tidak dapat dihapus.');
             abort_if(DB::table('uat_sessions')->where('sub_project_id', $subProject)->exists(), 409, 'Sub-project memiliki riwayat UAT / Trial dan tidak dapat dihapus.');
@@ -250,6 +292,8 @@ class ItFlowBoardApiController extends Controller
     public function storeTask(Request $request): JsonResponse
     {
         $user = $request->user();
+        abort_unless(DB::table('projects')->where('id', $request->input('project_id'))
+            ->where('workspace', $request->attributes->get('itflow_workspace', 'it'))->exists(), 404);
         $data = $request->validate(array_merge([
             'project_id' => ['required', 'integer', 'exists:projects,id'], 'sub_project_id' => ['nullable', 'integer', 'exists:sub_projects,id'],
             'title' => ['required', 'string', 'max:255'], 'description' => ['nullable', 'string'],
@@ -346,13 +390,21 @@ class ItFlowBoardApiController extends Controller
         $model = $this->allowedTask($request, $task);
         abort_if(DB::table('milestone_task')->where('task_id', $model->id)->exists(), 409, 'Task pendukung milestone tidak dapat dihapus.');
         abort_if(DB::table('uat_cases')->where('linked_task_id', $model->id)->exists(), 409, 'Task terkait UAT / Trial tidak dapat dihapus.');
-        $model->delete();
+        DB::transaction(function () use ($model, $request): void {
+            DB::table('task_histories')->insert(['task_id' => $model->id, 'changed_by' => $request->user()->id,
+                'changed_field' => 'workspace', 'old_value' => null,
+                'new_value' => $request->attributes->get('itflow_workspace'),
+                'reason' => 'Workspace at deletion', 'changed_at' => now('UTC')]);
+            $model->delete();
+        });
 
         return response()->json(['deleted' => true]);
     }
 
     private function validatePair(int $projectId, ?int $subProjectId, string $category, string $priority): void
     {
+        abort_unless(DB::table('projects')->where('id', $projectId)
+            ->where('workspace', request()->attributes->get('itflow_workspace', 'it'))->exists(), 404);
         if ($subProjectId !== null) {
             abort_unless(DB::table('sub_projects')->where('id', $subProjectId)->where('project_id', $projectId)->exists(), 422, 'Sub-project tidak sesuai project.');
         }

@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Models\Task;
+use App\Models\User;
 use App\Support\BoardDateRange;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class ItFlowBoardController extends Controller
 {
-    public function __invoke(Request $request): View|\Illuminate\Http\JsonResponse
+    public function __invoke(Request $request): View|JsonResponse
     {
         $user = $request->user();
+        $workspace = $request->attributes->get('itflow_workspace', 'it');
         $dateQuery = BoardDateRange::apply(Task::query()->visibleTo($user), $request);
         if ($request->input('period') === 'custom' && $request->expectsJson()) {
             return response()->json(['task_ids' => $dateQuery->pluck('tasks.id')]);
@@ -27,8 +30,8 @@ class ItFlowBoardController extends Controller
         $statuses = ['todo' => 'To Do', 'in_progress' => 'In Progress', 'done' => 'Done / Resolved'];
 
         $visible = Task::query()->visibleTo($user);
-        $projects = DB::table('projects')->orderBy('id')->get()->keyBy('id');
-        $subProjects = DB::table('sub_projects')->orderBy('id')->get()->keyBy('id');
+        $projects = DB::table('projects')->where('workspace', $workspace)->orderBy('id')->get()->keyBy('id');
+        $subProjects = DB::table('sub_projects')->whereIn('project_id', $projects->keys())->orderBy('id')->get()->keyBy('id');
         $assignees = Task::readableAssignees($user)->orderBy('name')->get(['id', 'name', 'nip', 'role'])->keyBy('id');
         $project = $projects->get($request->integer('project'));
         $subProject = $subProjects->get($request->integer('sub_project'));
@@ -88,11 +91,13 @@ class ItFlowBoardController extends Controller
             'title' => match ($member->role) {
                 'atl' => 'Area Team Leader (ATL)',
                 'manager_it' => 'Manager IT',
+                'developer' => 'Developer',
                 'tl' => 'Team Leader (TL)',
-                default => 'IT Staff',
+                default => $workspace === 'finance' ? 'Finance Staff' : 'IT Staff',
             },
             'avatar' => 'https://ui-avatars.com/api/?name='.rawurlencode($member->name).'&background=2563eb&color=fff&bold=true',
             'subordinateIds' => $member->role === 'tl' ? DB::table('tl_staff')->where('tl_id', $member->id)
+                ->whereIn('staff_id', DB::table('workspace_memberships')->where('workspace', $workspace)->select('user_id'))
                 ->pluck('staff_id')->map(fn ($id) => (string) $id)->all() : [],
         ])->values();
 
@@ -100,10 +105,14 @@ class ItFlowBoardController extends Controller
             'application_timezone' => config('app.timezone'),
             'userId' => (string) $user->id,
             'role' => $user->role,
+            'workspace' => $workspace,
+            'workspaceLabel' => $workspace === 'finance' ? 'Finance Internal' : 'IT Internal',
+            'workspaces' => $user->workspaces(),
             'canReadAllTasks' => $user->canReadAllItflowTasks(),
             'canExport' => $user->canExportItflow(),
             'exportMembers' => $user->canExportItflow()
-                ? \App\Models\User::query()->orderBy('name')->get(['id', 'name', 'nip', 'is_active'])
+                ? User::query()->whereIn('id', DB::table('workspace_memberships')
+                    ->where('workspace', $workspace)->select('user_id'))->orderBy('name')->get(['id', 'name', 'nip', 'is_active'])
                 : [],
             'assignableIds' => Task::allowedAssignees($user)->pluck('id')->map(fn ($id) => (string) $id)->values()->all(),
             'teamMembers' => $members,
@@ -142,6 +151,7 @@ class ItFlowBoardController extends Controller
             'roleLabel' => match ($user->role) {
                 'atl' => 'ATL',
                 'manager_it' => 'Manager IT',
+                'developer' => 'Developer',
                 'tl' => 'Team Leader',
                 'it_staff' => 'IT Staff',
                 default => 'Akun',
@@ -174,7 +184,8 @@ class ItFlowBoardController extends Controller
             ],
             'prototypeData' => $prototypeData,
             'chatMode' => $request->routeIs('chat.index'),
-            'dashboardMode' => $request->routeIs('atl.dashboard'),
+            'dashboardMode' => $request->routeIs('atl.dashboard', 'finance.atl.dashboard'),
+            'workspace' => $workspace,
         ]);
     }
 }

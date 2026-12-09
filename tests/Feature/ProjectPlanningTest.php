@@ -4,13 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Support\Facades\DB;
+use Tests\IsolatedDatabase;
 use Tests\TestCase;
 
 class ProjectPlanningTest extends TestCase
 {
-    use DatabaseMigrations;
+    use IsolatedDatabase;
 
     private User $manager;
 
@@ -34,8 +34,6 @@ class ProjectPlanningTest extends TestCase
 
     protected function tearDown(): void
     {
-        // General tasks otherwise trigger the existing nullable-subproject rollback guard.
-        DB::table('tasks')->delete();
         $this->travelBack();
         parent::tearDown();
     }
@@ -48,6 +46,7 @@ class ProjectPlanningTest extends TestCase
             'role' => $role, 'password' => bcrypt('unused'), 'is_active' => $active,
             'created_at' => now(), 'updated_at' => now(),
         ]);
+        DB::table('workspace_memberships')->insertOrIgnore(['user_id' => $id, 'workspace' => 'it']);
 
         return User::findOrFail($id);
     }

@@ -1,6 +1,7 @@
 (function () {
     'use strict';
-    const api = '/board/api/management-reports';
+    const prefix = itflowData.workspace === 'finance' ? '/finance' : '';
+    const api = prefix + '/board/api/management-reports';
     const metrics = { task_completion: 'Task completion', on_time_delivery: 'On-time delivery', overdue_task: 'Overdue tasks', project_on_track: 'Projects on track', milestone_on_time: 'Milestones on time', uat_completion: 'UAT / Trial completion' };
     const colors = ['#3b82f6', '#14b8a6', '#f59e0b', '#f43f5e', '#8b5cf6', '#64748b'];
     const state = { initialized: false, report: null, input: null, liveInput: null, meta: null, snapshot: null, section: 'overview', revision: 0, detailRevision: 0, controller: null, detailController: null, focus: null };
@@ -262,7 +263,7 @@
         if ($('itflowBoardContent')) $('itflowBoardContent').hidden = true;
         $('navDashboardBtn')?.removeAttribute('aria-current'); $('navChatBtn')?.removeAttribute('aria-current'); $('navReportsBtn')?.setAttribute('aria-current', 'page');
         if ($('activeScopeTitle')) $('activeScopeTitle').textContent = 'Management Reports';
-        if (updateUrl && !window.location.pathname.startsWith('/management-reports')) window.history.pushState({ reports: true }, '', '/management-reports');
+        if (updateUrl && !window.location.pathname.startsWith(prefix + '/management-reports')) window.history.pushState({ reports: true }, '', prefix + '/management-reports');
         init();
     }
     function navigation() {
@@ -270,8 +271,8 @@
         ['setWorkspaceView', 'showChatWorkspace', 'selectSidebarScope'].forEach(name => { const original = window[name]; if (typeof original !== 'function') return; window[name] = function (...args) { const wasReports = document.body.classList.contains('report-mode'); leaveReports(); if (wasReports && name === 'selectSidebarScope' && typeof window.setWorkspaceView === 'function') window.setWorkspaceView(false); return original.apply(this, args); }; });
         $('navReportsBtn')?.addEventListener('click', event => { event.preventDefault(); showReports(); });
         $('navAllBoardsBtn')?.addEventListener('click', () => { if (document.body.classList.contains('report-mode')) { leaveReports(); if (typeof window.setWorkspaceView === 'function') window.setWorkspaceView(false); } });
-        window.addEventListener('popstate', () => { if (window.location.pathname.startsWith('/management-reports')) showReports(false); else leaveReports(); });
-        if (window.location.pathname.startsWith('/management-reports')) showReports(false);
+        window.addEventListener('popstate', () => { if (window.location.pathname.startsWith(prefix + '/management-reports')) showReports(false); else leaveReports(); });
+        if (window.location.pathname.startsWith(prefix + '/management-reports')) showReports(false);
     }
     window.initManagementReports = showReports;
     window.showManagementReports = showReports;

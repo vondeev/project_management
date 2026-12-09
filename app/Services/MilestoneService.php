@@ -16,7 +16,9 @@ class MilestoneService
 {
     public function visibleQuery(User $actor, bool $includeArchived = false): Builder
     {
-        $query = DB::table('milestones');
+        $workspace = $this->workspace($actor);
+        $query = DB::table('milestones')->whereIn('milestones.project_id', DB::table('projects')
+            ->where('workspace', $workspace)->select('id'));
         if (! $includeArchived) {
             $query->whereNull('milestones.archived_at');
         }
@@ -28,13 +30,15 @@ class MilestoneService
             ->whereNotExists(function (Builder $links) use ($actor): void {
                 $links->selectRaw('1')->from('milestone_task')
                     ->whereColumn('milestone_task.milestone_id', 'milestones.id')
-                    ->whereNotIn('milestone_task.task_id', Task::query()->visibleTo($actor)->select('tasks.id'));
+                    ->whereNotIn('milestone_task.task_id', Task::query()->visibleTo($actor)
+                        ->whereIn('tasks.project_id', DB::table('projects')->where('workspace', $this->workspace($actor))->select('id'))->select('tasks.id'));
             });
     }
 
     private function ownerIds(User $actor): \Illuminate\Database\Eloquent\Builder
     {
-        $query = User::query()->select('users.id');
+        $query = User::query()->select('users.id')->whereIn('users.id', DB::table('workspace_memberships')
+            ->where('workspace', $this->workspace($actor))->select('user_id'));
         if ($actor->canManageItflow()) {
             return $query;
         }
@@ -49,7 +53,7 @@ class MilestoneService
     public function listing(array $filters, User $actor): array
     {
         $filters = Validator::make($filters, [
-            'project_id' => ['required', 'integer', 'exists:projects,id'],
+            'project_id' => ['required', 'integer', Rule::exists('projects', 'id')->where('workspace', $this->workspace($actor))],
             'sub_project_id' => ['nullable', 'integer', 'exists:sub_projects,id'],
             'include_archived' => ['sometimes', 'boolean'],
         ])->validate();
@@ -81,8 +85,8 @@ class MilestoneService
             $result[$field] = $this->iso($row->$field);
         }
         $result['weight'] = (float) $row->weight;
-        $result['owner'] = $this->person($row->owner_id);
-        $result['approver'] = $this->person($row->approved_by);
+        $result['owner'] = $this->person($row->owner_id, $actor);
+        $result['approver'] = $this->person($row->approved_by, $actor);
         $result['supporting_tasks'] = $tasks->map(function ($task): array {
             return ['id' => $task->id, 'code' => $task->code, 'title' => $task->title, 'status' => $task->status,
                 'assignee_id' => $task->assignee_id, 'project_id' => $task->project_id,
@@ -99,7 +103,10 @@ class MilestoneService
         $result['can_archive'] = $row->archived_at === null && $actor->canManageItflow();
         $result['can_approve'] = $canManage && $row->status === 'ready_for_review' && $row->completed_at !== null
             && ($required->isEmpty() || $required->every(fn ($task) => $task->status === 'done'));
-        $result['history'] = ($actor->canManageItflow() || $actor->role === 'tl') ? DB::table('milestone_histories')->leftJoin('users', 'users.id', '=', 'milestone_histories.changed_by')
+        $result['history'] = ($actor->canManageItflow() || $actor->role === 'tl') ? DB::table('milestone_histories')->leftJoin('users', function ($join) use ($actor): void {
+            $join->on('users.id', '=', 'milestone_histories.changed_by')->whereIn('users.id', DB::table('workspace_memberships')
+                ->where('workspace', $this->workspace($actor))->select('user_id'));
+        })
             ->where('milestone_id', $id)->orderBy('milestone_histories.id')
             ->get(['milestone_histories.*', 'users.name as changed_by_name'])->map(function ($history): array {
                 $history->changed_at = $this->iso($history->changed_at);
@@ -118,7 +125,7 @@ class MilestoneService
         abort_unless($actor->canManageItflow() || $actor->role === 'tl', 403);
         $creating = $id === null;
         $rules = [
-            'project_id' => [$creating ? 'required' : 'sometimes', 'integer', 'exists:projects,id'],
+            'project_id' => [$creating ? 'required' : 'sometimes', 'integer', Rule::exists('projects', 'id')->where('workspace', $this->workspace($actor))],
             'sub_project_id' => ['nullable', 'integer', 'exists:sub_projects,id'],
             'name' => [$creating ? 'required' : 'sometimes', 'string', 'max:255'],
             'description' => ['nullable', 'string'], 'owner_id' => [$creating ? 'required' : 'sometimes', 'integer', 'exists:users,id'],
@@ -158,7 +165,8 @@ class MilestoneService
                     $this->invalid('status', 'Reopen the approved milestone before changing other fields.');
                 }
             }
-            if (! User::query()->whereKey($values['owner_id'])->where('is_active', true)->lockForUpdate()->exists()) {
+            if (! User::query()->whereKey($values['owner_id'])->where('is_active', true)
+                ->whereIn('users.id', DB::table('workspace_memberships')->where('workspace', $this->workspace($actor))->select('user_id'))->lockForUpdate()->exists()) {
                 $this->invalid('owner_id', 'Owner must be active.');
             }
             if (! $actor->canManageItflow() && ! $this->ownerIds($actor)->whereKey($values['owner_id'])->exists()) {
@@ -192,8 +200,10 @@ class MilestoneService
             }
             $oldLinks = $creating ? [] : $this->links($id);
             $links = array_key_exists('tasks', $data) ? collect($data['tasks'])->map(fn ($link) => ['id' => (int) $link['id'], 'required' => (bool) $link['required']])->sortBy('id')->values()->all() : $oldLinks;
-            $tasks = Task::query()->whereIn('id', array_column($links, 'id'))->orderBy('id')->lockForUpdate()->get();
-            $visibleIds = Task::query()->visibleTo($actor)->whereIn('id', array_column($links, 'id'))->pluck('id')->all();
+            $tasks = Task::query()->whereIn('project_id', DB::table('projects')->where('workspace', $this->workspace($actor))->select('id'))
+                ->whereIn('id', array_column($links, 'id'))->orderBy('id')->lockForUpdate()->get();
+            $visibleIds = Task::query()->visibleTo($actor)->whereIn('project_id', DB::table('projects')->where('workspace', $this->workspace($actor))->select('id'))
+                ->whereIn('id', array_column($links, 'id'))->pluck('id')->all();
             if ($tasks->count() !== count($links) || count($visibleIds) !== count($links)) {
                 $this->invalid('tasks', 'All selected tasks must exist and be visible.');
             }
@@ -284,8 +294,14 @@ class MilestoneService
 
     public function syncForTask(int $taskId, User $actor): void
     {
-        DB::transaction(function () use ($taskId, $actor): void {
-            $ids = DB::table('milestone_task')->where('task_id', $taskId)->orderBy('milestone_id')->pluck('milestone_id');
+        $workspace = $this->workspace($actor);
+        DB::transaction(function () use ($taskId, $actor, $workspace): void {
+            $ids = DB::table('milestone_task')->join('milestones', 'milestones.id', '=', 'milestone_task.milestone_id')
+                ->where('milestone_task.task_id', $taskId)->whereIn('milestones.project_id', DB::table('projects')->where('workspace', $workspace)->select('id'))
+                ->whereExists(fn (Builder $query) => $query->selectRaw('1')->from('tasks')
+                    ->join('projects', 'projects.id', '=', 'tasks.project_id')->where('projects.workspace', $workspace)
+                    ->where('tasks.id', $taskId)->whereColumn('tasks.project_id', 'milestones.project_id'))
+                ->orderBy('milestone_task.milestone_id')->pluck('milestone_task.milestone_id');
             foreach ($ids as $id) {
                 $row = DB::table('milestones')->where('id', $id)->lockForUpdate()->first();
                 if (! $row || $row->status === 'cancelled') {
@@ -352,6 +368,8 @@ class MilestoneService
     private function tasks(int $id, bool $lock = false): Collection
     {
         $query = DB::table('tasks')->join('milestone_task', 'milestone_task.task_id', '=', 'tasks.id')
+            ->join('milestones', 'milestones.id', '=', 'milestone_task.milestone_id')
+            ->whereColumn('tasks.project_id', 'milestones.project_id')
             ->where('milestone_task.milestone_id', $id)->orderBy('tasks.id')->select('tasks.*', 'milestone_task.required');
 
         return ($lock ? $query->lockForUpdate() : $query)->get();
@@ -393,9 +411,11 @@ class MilestoneService
         return $due && CarbonImmutable::now('UTC')->gte(CarbonImmutable::parse($due, config('app.timezone'))->addDay()) ? 'overdue' : 'open';
     }
 
-    private function person(?int $id): ?object
+    private function person(?int $id, User $actor): ?object
     {
-        return $id === null ? null : DB::table('users')->where('id', $id)->first(['id', 'name', 'nip']);
+        return $id === null ? null : DB::table('users')->where('id', $id)
+            ->whereIn('id', DB::table('workspace_memberships')->where('workspace', $this->workspace($actor))->select('user_id'))
+            ->first(['id', 'name', 'nip']);
     }
 
     private function iso(?string $value): ?string
@@ -411,6 +431,14 @@ class MilestoneService
     private function scope(User $actor): string
     {
         return $actor->canManageItflow() ? 'all_tasks' : 'visible_tasks';
+    }
+
+    private function workspace(User $actor): string
+    {
+        $workspace = request()->attributes->get('itflow_workspace');
+        abort_unless(in_array($workspace, ['it', 'finance'], true) && $actor->belongsToWorkspace($workspace), 403);
+
+        return $workspace;
     }
 
     private function invalid(string $field, string $message): never

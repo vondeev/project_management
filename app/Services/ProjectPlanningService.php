@@ -40,6 +40,9 @@ class ProjectPlanningService
         return DB::transaction(function () use ($table, $id, $type, $data, $values, $fields, $actor): object {
             $before = DB::table($table)->where('id', $id)->lockForUpdate()->first();
             abort_unless($before, 404);
+            $projectId = $table === 'projects' ? $id : $before->project_id;
+            abort_unless(DB::table('projects')->where('id', $projectId)
+                ->where('workspace', request()->attributes->get('itflow_workspace', 'it'))->exists(), 404);
             if ($values === []) {
                 return $before;
             }
@@ -124,6 +127,8 @@ class ProjectPlanningService
         $type = $this->entityType($table);
         $row = DB::table($table)->where('id', $id)->first();
         abort_unless($row, 404);
+        abort_unless(DB::table('projects')->where('id', $table === 'projects' ? $id : $row->project_id)
+            ->where('workspace', request()->attributes->get('itflow_workspace', 'it'))->exists(), 404);
         $manager = $actor->canManageItflow();
         $today = CarbonImmutable::today(config('app.timezone'));
         $tasks = Task::query()->visibleTo($actor)

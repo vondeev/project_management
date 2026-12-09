@@ -57,6 +57,7 @@ class KpiReportTest extends TestCase
             'role' => $role, 'password' => bcrypt('unused'), 'is_active' => $active,
             'created_at' => now(), 'updated_at' => now(),
         ]);
+        DB::table('workspace_memberships')->insertOrIgnore(['user_id' => $id, 'workspace' => 'it']);
 
         return User::findOrFail($id);
     }

@@ -43,6 +43,7 @@ class TaskLifecycleTest extends TestCase
     {
         $id = DB::table('users')->insertGetId(['nip' => $nip, 'name' => $role, 'role' => $role,
             'password' => bcrypt('unused'), 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('workspace_memberships')->insertOrIgnore(['user_id' => $id, 'workspace' => 'it']);
 
         return User::findOrFail($id);
     }

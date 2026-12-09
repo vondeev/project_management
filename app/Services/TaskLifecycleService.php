@@ -15,7 +15,7 @@ class TaskLifecycleService
         return DB::transaction(function () use ($task, $values, $actor, $reason): Task {
             $creating = ! $task->exists;
             if (! $creating) {
-                $task = Task::query()->visibleTo($actor)->lockForUpdate()->findOrFail($task->id);
+                $task = Task::query()->manageableBy($actor)->lockForUpdate()->findOrFail($task->id);
             }
             $before = $creating ? [] : $task->getRawOriginal();
             $reason = trim((string) $reason);
@@ -24,6 +24,8 @@ class TaskLifecycleService
                 'category', 'priority', 'assignee_id', 'due_date', 'start_date',
                 'completion_notes', 'blocked_reason',
             ])->all());
+            abort_unless(DB::table('projects')->where('id', $task->project_id)
+                ->where('workspace', request()->attributes->get('itflow_workspace', 'it'))->exists(), 404);
             if ($task->sub_project_id !== null && ! DB::table('sub_projects')
                 ->where('id', $task->sub_project_id)->where('project_id', $task->project_id)->exists()) {
                 throw ValidationException::withMessages(['sub_project_id' => 'Sub-project tidak sesuai project.']);
@@ -80,6 +82,10 @@ class TaskLifecycleService
                     $task->original_due_date = $task->due_date;
                 }
             }
+            if ($creating) {
+                $task->created_at = $now;
+            }
+            $task->updated_at = $now;
             $task->save();
             foreach (['status', 'start_date', 'started_at', 'due_date', 'original_due_date', 'completed_at',
                 'assignee_id', 'project_id', 'sub_project_id', 'completion_notes', 'blocked_reason'] as $field) {

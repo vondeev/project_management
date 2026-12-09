@@ -1,7 +1,12 @@
 @php
-    $reportsMode = request()->is('management-reports*');
+    $reportsMode = request()->is('management-reports*', 'finance/management-reports*');
     $reference = file_get_contents(base_path('docs/references/itflow-prototype.html'));
     $workspace = substr($reference, strpos($reference, '<!-- ==================== MAIN APP WORKSPACE'), strpos($reference, '<!-- ==================== JAVASCRIPT LOGIC') - strpos($reference, '<!-- ==================== MAIN APP WORKSPACE'));
+    $workspaceKey = request()->attributes->get('itflow_workspace', 'it');
+    if ($workspaceKey === 'finance') {
+        $workspace = str_replace(['IT Internal', 'Semua Board IT', 'INTERNAL IT', 'IT SNSac', 'IT Umum', 'IT General'],
+            ['Finance Internal', 'Semua Board Finance', 'INTERNAL FINANCE', 'Finance SNSac', 'Finance Umum', 'Finance Umum'], $workspace);
+    }
     $prototypeScript = substr($reference, strpos($reference, '// Role-based PIC visibility helper:'), strpos($reference, '    </script>', strpos($reference, '// Role-based PIC visibility helper:')) - strpos($reference, '// Role-based PIC visibility helper:'));
     $prototypeScript = preg_replace('/        function quickFillAccount\(nip, pass\).*?        function applyAuthenticatedUserUI\(user\)/s', '        function applyAuthenticatedUserUI(user)', $prototypeScript);
     $prototypeScript = str_replace('Math.max(Date.now(), new Date(2026, 10, 21, 23, 59).getTime())', 'Date.now()', $prototypeScript);
@@ -10,8 +15,8 @@
     // dan huruf besar/kecil/nama panjang. Bulan tak dikenal sebelumnya dianggap Januari -> task terbaru jatuh ke dasar kolom.
     $prototypeScript = str_replace('monthMap[match[2]]', 'monthMap[(match[2].charAt(0).toUpperCase() + match[2].slice(1, 3).toLowerCase())]', $prototypeScript);
     $prototypeScript = str_replace('Des: 11', 'Des: 11, Dec: 11, Oct: 9, May: 4, Aug: 7, Agt: 7', $prototypeScript);
-    $prototypeScript = str_replace("user.role === 'atl'", "(user.role === 'atl' || user.role === 'manager_it')", $prototypeScript);
-    $prototypeScript = str_replace("rolePillText.textContent = 'Area Team Leader (ATL)'", "rolePillText.textContent = user.role === 'manager_it' ? 'Manager IT' : 'Area Team Leader (ATL)'", $prototypeScript);
+    $prototypeScript = str_replace("user.role === 'atl'", "(user.role === 'atl' || user.role === 'manager_it' || user.role === 'developer')", $prototypeScript);
+    $prototypeScript = str_replace("rolePillText.textContent = 'Area Team Leader (ATL)'", "rolePillText.textContent = user.role === 'developer' ? 'Developer' : user.role === 'manager_it' ? 'Manager IT' : 'Area Team Leader (ATL)'", $prototypeScript);
     $prototypeScript = str_replace('return [user.id, ...(user.subordinateIds || [])];', 'return itflowData.canReadAllTasks ? teamMembers.map(m => m.id) : [user.id, ...(user.subordinateIds || [])];', $prototypeScript);
     $prototypeScript = str_replace('const allowedMembers = getAllowedMembers();', 'const allowedMembers = getAllowedMembers().filter(m => itflowData.assignableIds.includes(m.id));', $prototypeScript);
     $prototypeScript = str_replace("if (!(currentRole == 'atl' || currentRole == 'manager_it' || currentRole == 'tl')) {", "if (!itflowData.canExport) {", $prototypeScript);
@@ -21,11 +26,22 @@
     $prototypeStyle = substr($reference, strpos($reference, '<style>'), strpos($reference, '</style>') + 8 - strpos($reference, '<style>'));
     if ($user->canManageItflow()) {
         $workspace = str_replace('            <!-- Compact 2-Row Filter Toolbar', view('itflow.management-reports')->render() . view('itflow.dashboard')->render() . '            <!-- Compact 2-Row Filter Toolbar', $workspace);
-        $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', '<a id="navReportsBtn" href="/management-reports" class="sns-dashboard-link sns-reports-nav" style="display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;margin-bottom:6px;border-radius:12px;font-size:12px;font-weight:700;text-decoration:none"><i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i><span>Management Reports</span></a>' . "\n" . '                <div class="pt-2 pb-1 px-2">', $workspace);
+        $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', '<a id="navReportsBtn" href="'.($workspaceKey === 'finance' ? '/finance/management-reports' : '/management-reports').'" class="sns-dashboard-link sns-reports-nav" style="display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;margin-bottom:6px;border-radius:12px;font-size:12px;font-weight:700;text-decoration:none"><i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i><span>Management Reports</span></a>' . "\n" . '                <div class="pt-2 pb-1 px-2">', $workspace);
     }
     $workspace = preg_replace('/\s*<button onclick="toggleMobileSidebar\(\)"[^>]*>\s*<i data-lucide="menu"[^>]*><\/i>\s*<\/button>/', '', $workspace);
     $workspace = str_replace('<div class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', '<div id="itflowBoardToolbar" class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', $workspace);
     $workspace = str_replace('<main class="flex-1 min-h-0 p-4 sm:p-5 overflow-hidden">', '<main id="itflowBoardContent" class="flex-1 min-h-0 p-4 sm:p-5 overflow-hidden">', $workspace);
+    if ($user->workspaces() !== [] && count($user->workspaces()) > 1) {
+        $switch = '<form method="post" action="'.route('workspace.switch').'" class="px-3 py-2">'.csrf_field()
+            .'<label class="text-xs font-semibold" for="workspaceSwitcher">Workspace</label>'
+            .'<select id="workspaceSwitcher" name="workspace" onchange="this.form.submit()" class="w-full mt-1 rounded-lg border p-2 bg-white dark:bg-slate-900">';
+        foreach ($user->workspaces() as $option) {
+            $switch .= '<option value="'.$option.'"'.($option === $workspaceKey ? ' selected' : '').'>'
+                .($option === 'finance' ? 'Finance Internal' : 'IT Internal').'</option>';
+        }
+        $switch .= '</select></form>';
+        $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', $switch.'                <div class="pt-2 pb-1 px-2">', $workspace);
+    }
     $exportFilters = <<<'HTML'
 <div id="exportCustomWrap" class="sns-exp-customwrap">
     <button type="button" id="exportCustomPeriod" onclick="selectExportPeriod('custom')" data-exp-period="custom" class="exp-period-btn sns-exp-custom" aria-pressed="false">
@@ -49,6 +65,11 @@ HTML;
         '        </aside>\n\n        <!-- ==================== RIGHT MAIN CONTENT AREA ==================== -->',
         $workspace
     );
+    if ($workspaceKey === 'finance') {
+        $workspace = str_replace(['Semua Board IT', 'IT Internal', 'IT SNSac', 'Internal IT', 'INTERNAL IT'],
+            ['Semua Board Finance', 'Finance Internal', 'Finance SNSac', 'Internal Finance', 'INTERNAL FINANCE'], $workspace);
+        $prototypeScript = str_replace(['Semua Board IT', 'IT Staff'], ['Semua Board Finance', 'Finance Staff'], $prototypeScript);
+    }
 @endphp
 <!DOCTYPE html>
 <html lang="id" class="light">
@@ -57,14 +78,14 @@ HTML;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>IT SNSac — Internal IT Kanban & Task Tracker</title>
+    <title>{{ $workspaceKey === 'finance' ? 'Finance Internal' : 'IT Internal' }} — SNSac Kanban & Task Tracker</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-    
+
 
     <link
         href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
@@ -5375,8 +5396,8 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
             <form id="userManagementForm" class="user-management-form">
                 <input type="hidden" id="managedUserId">
                 <label>Nama<input id="managedUserName" required maxlength="255"></label>
-                <label>NIP<input id="managedUserNip" type="text" required inputmode="numeric" pattern="[0-9]{10}"
-                        maxlength="10" autocomplete="off"></label>
+                <label>NIP<input id="managedUserNip" type="text" required
+                        maxlength="20" autocomplete="off"></label>
                 <label>Role<select id="managedUserRole">
                         <option value="manager_it">Manager IT</option>
                         <option value="tl">Team Leader</option>
@@ -5509,10 +5530,6 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
     <script src="{{ asset('itflow/milestones.js') }}?v={{ @filemtime(public_path('itflow/milestones.js')) ?: 1 }}"
         defer></script>
     <script src="{{ asset('itflow/uat.js') }}?v={{ @filemtime(public_path('itflow/uat.js')) ?: 1 }}" defer></script>
-    <script>window.itflowChatConfig = { key: @json(config('reverb.apps.apps.0.key')), host: @json(env('REVERB_PUBLIC_HOST', env('REVERB_HOST', '127.0.0.1'))), port: @json((int) env('REVERB_PUBLIC_PORT', env('REVERB_PORT', 8080))), tls: @json(env('REVERB_SCHEME', 'http') === 'https'), userId: @json($user->id) };</script>
-    @vite('resources/js/itflow-chat.js')
-    <script src="{{ asset('itflow/chat.js') }}?v={{ @filemtime(public_path('itflow/chat.js')) ?: 1 }}" defer></script>
-    <button id="chatNotice" type="button" hidden></button>
     @if ($user->canManageItflow())
         <script src="{{ asset('itflow/dashboard.js') }}" defer></script>
         <script
@@ -5523,7 +5540,7 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
         <script>
             document.addEventListener('DOMContentLoaded', () => {
                 const allBoards = document.getElementById('navAllBoardsBtn');
-                allBoards?.insertAdjacentHTML('beforebegin', '<a id="navDashboardBtn" href="{{ route('atl.dashboard') }}" class="sns-dashboard-link sns-dashboard-nav"><i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i><span>Dashboard</span></a>');
+                allBoards?.insertAdjacentHTML('beforebegin', '<a id="navDashboardBtn" href="{{ $workspaceKey === 'finance' ? route('finance.atl.dashboard') : route('atl.dashboard') }}" class="sns-dashboard-link sns-dashboard-nav"><i data-lucide="chart-no-axes-combined" class="w-4 h-4"></i><span>Dashboard</span></a>');
                 if (window.lucide) lucide.createIcons();
             });
         </script>
@@ -5568,7 +5585,7 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
     <script>
         (function patchBrand() {
             const SNS_LOGO = '{{ asset('itflow/sns-logo.png') }}';
-            const SNS_NAME = 'IT SNSac';
+            const SNS_NAME = @json($workspaceKey === 'finance' ? 'Finance SNSac' : 'IT SNSac');
 
             function applyBrand() {
                 /* Replace every element that contains only the brand icon + "ITFlow" text.
@@ -5797,4 +5814,4 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
     </script>
 </body>
 
-</html> 
+</html>

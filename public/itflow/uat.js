@@ -25,7 +25,7 @@
         const multipart = data instanceof FormData;
         const headers = {Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''};
         if (!multipart) headers['Content-Type'] = 'application/json';
-        const response = await fetch(`/board/api${url}`, {method, signal, credentials: 'same-origin', headers, body: data === undefined ? undefined : multipart ? data : JSON.stringify(data)});
+        const response = await fetch(`${itflowData.workspace === 'finance' ? '/finance' : ''}/board/api${url}`, {method, signal, credentials: 'same-origin', headers, body: data === undefined ? undefined : multipart ? data : JSON.stringify(data)});
         if (response.status === 204) return {};
         const result = await response.json().catch(() => ({}));
         if (response.redirected || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Sesi berakhir atau respons tidak valid. Muat ulang halaman.');
@@ -192,7 +192,7 @@
         external = field(fields, 'external_approver_name', 'Atau nama approver eksternal'); external.maxLength = 255;
         evidence = field(fields, 'approval_evidence', 'Bukti persetujuan / penolakan bisnis (teks wajib)', 'textarea'); evidence.required = true;
         reason = field(fields, 'reason', 'Alasan penolakan', 'textarea');
-        if (['atl', 'manager_it'].includes(currentRole)) exception = field(fields, 'exception_reason', 'Pengecualian diterima: alasan jika case wajib belum lulus (manager saja)', 'textarea');
+        if (['atl', 'manager_it', 'developer'].includes(currentRole)) exception = field(fields, 'exception_reason', 'Pengecualian diterima: alasan jika case wajib belum lulus (manager saja)', 'textarea');
         fields.append(node('p', 'Lulus pengujian tidak otomatis disetujui. Trial harus memenuhi durasi penuh dan kriteria evaluasi. Persetujuan eksternal dicatat sebagai pernyataan oleh pencatat, bukan tanda tangan elektronik.', 'uat-muted'));
         decision.addEventListener('change', () => { reason.required = decision.value === 'rejected'; });
     }
@@ -235,7 +235,7 @@
         const sessions = result.sessions || [];
         panel.querySelector('summary').textContent = `UAT / Trial (${sessions.length})`;
         const toolbar = node('div', null, 'uat-toolbar');
-        if (['atl', 'manager_it', 'tl'].includes(currentRole)) toolbar.append(button('Tambah sesi', () => sessionForm()));
+        if (['atl', 'manager_it', 'developer', 'tl'].includes(currentRole)) toolbar.append(button('Tambah sesi', () => sessionForm()));
         toolbar.append(button('Muat ulang', load));
         const filter = field(toolbar, 'milestone_filter', 'Filter milestone', 'text', {'': 'Semua milestone', ...Object.fromEntries(scope.milestones.map(item => [item.id, item.name]))}, milestoneId);
         filter.addEventListener('change', () => { milestoneId = filter.value; load(); });
@@ -279,7 +279,7 @@
             if (Array.isArray(evidence)) evidence.forEach(file => {
                 const link = node('a', `${file.original_name} | ${file.mime} | ${file.size} byte${file.case_id ? ` | Case #${file.case_id}` : ''}`, 'uat-download');
                 // Build only the authenticated route, never accept storage/public URLs from metadata.
-                if (/^\d+$/.test(String(file.id))) { link.href = `/board/api/uat-evidence/${file.id}`; files.append(link); }
+                if (/^\d+$/.test(String(file.id))) { link.href = `${itflowData.workspace === 'finance' ? '/finance' : ''}/board/api/uat-evidence/${file.id}`; files.append(link); }
             });
             card.append(files);
             const history = node('details', null, 'uat-history'); history.append(node('summary', `Riwayat sesi (${(session.history || []).length})`));

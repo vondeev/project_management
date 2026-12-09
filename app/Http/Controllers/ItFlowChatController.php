@@ -6,8 +6,8 @@ use App\Events\ChatMessageSent;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class ItFlowChatController extends Controller
@@ -19,9 +19,14 @@ class ItFlowChatController extends Controller
 
     public function users(Request $request): JsonResponse
     {
+        $workspace = $this->workspace($request);
         $query = trim((string) $request->query('q', ''));
-        if (mb_strlen($query) < 2) return response()->json(['users' => []]);
+        if (mb_strlen($query) < 2) {
+            return response()->json(['users' => []]);
+        }
+
         return response()->json(['users' => User::query()->where('is_active', true)
+            ->whereIn('id', DB::table('workspace_memberships')->where('workspace', $workspace)->select('user_id'))
             ->whereKeyNot($request->user()->id)
             ->where(fn ($builder) => $builder->where('name', 'like', '%'.$query.'%')->orWhere('nip', 'like', '%'.$query.'%'))
             ->orderBy('name')->limit(20)->get(['id', 'name', 'nip'])]);
@@ -29,51 +34,80 @@ class ItFlowChatController extends Controller
 
     public function privateRoom(Request $request, User $user): JsonResponse
     {
-        abort_unless($user->is_active && $user->id !== $request->user()->id, 404);
-        $ids = [$user->id, $request->user()->id]; sort($ids);
-        $room = DB::table('chat_rooms')->where('room_key', 'private:'.$ids[0].':'.$ids[1])->first();
+        $workspace = $this->workspace($request);
+        abort_unless($user->is_active && $user->id !== $request->user()->id && $user->belongsToWorkspace($workspace), 404);
+        $ids = [$user->id, $request->user()->id];
+        sort($ids);
+        $key = ($workspace === 'it' ? '' : $workspace.':').'private:'.$ids[0].':'.$ids[1];
+        $room = DB::table('chat_rooms')->where('workspace', $workspace)->where('room_key', $key)->first();
         if (! $room) {
             DB::table('chat_rooms')->insertOrIgnore([
-                'room_key' => 'private:'.$ids[0].':'.$ids[1], 'user_low_id' => $ids[0],
+                'workspace' => $workspace, 'room_key' => $key, 'user_low_id' => $ids[0],
                 'user_high_id' => $ids[1], 'created_at' => now(), 'updated_at' => now(),
             ]);
-            $room = DB::table('chat_rooms')->where('room_key', 'private:'.$ids[0].':'.$ids[1])->first();
+            $room = DB::table('chat_rooms')->where('workspace', $workspace)->where('room_key', $key)->first();
         }
+
         return response()->json(['room' => $room->id]);
     }
 
-    private function generalRoom(): object
+    private function workspace(Request $request): string
     {
-        DB::table('chat_rooms')->insertOrIgnore(['room_key' => 'general', 'created_at' => now(), 'updated_at' => now()]);
-        return DB::table('chat_rooms')->where('room_key', 'general')->first();
+        $workspace = $request->attributes->get('itflow_workspace', 'it');
+        abort_unless(in_array($workspace, ['it', 'finance'], true) && $request->user()?->is_active
+            && $request->user()->belongsToWorkspace($workspace), 403);
+
+        return $workspace;
+    }
+
+    private function generalRoom(string $workspace): object
+    {
+        $key = $workspace === 'it' ? 'general' : $workspace.':general';
+        DB::table('chat_rooms')->insertOrIgnore(['workspace' => $workspace, 'room_key' => $key, 'created_at' => now(), 'updated_at' => now()]);
+
+        return DB::table('chat_rooms')->where('workspace', $workspace)->where('room_key', $key)->first();
     }
 
     private function allowedRoom(Request $request, int $room): object
     {
-        $item = DB::table('chat_rooms')->where('id', $room)->first();
+        $workspace = $this->workspace($request);
+        $item = DB::table('chat_rooms')->where('id', $room)->where('workspace', $workspace)->first();
         abort_unless($item, 404);
-        abort_unless($item->room_key === 'general' || in_array($request->user()->id, [$item->user_low_id, $item->user_high_id]), 403);
+        abort_unless($item->room_key === ($workspace === 'it' ? 'general' : $workspace.':general')
+            || in_array($request->user()->id, [$item->user_low_id, $item->user_high_id])
+                && User::query()->whereKey($item->user_low_id === $request->user()->id ? $item->user_high_id : $item->user_low_id)
+                    ->where('is_active', true)->whereIn('id', DB::table('workspace_memberships')->where('workspace', $workspace)->select('user_id'))->exists(), 403);
+
         return $item;
     }
 
     public function rooms(Request $request): JsonResponse
     {
-        $general = $this->generalRoom();
-        $rooms = DB::table('chat_rooms')->where(fn ($query) => $query->where('id', $general->id)
-            ->orWhere('user_low_id', $request->user()->id)->orWhere('user_high_id', $request->user()->id))
+        $workspace = $this->workspace($request);
+        $general = $this->generalRoom($workspace);
+        $members = DB::table('workspace_memberships')->where('workspace', $workspace)->select('user_id');
+        $active = User::query()->where('is_active', true)->select('id');
+        $rooms = DB::table('chat_rooms')->where('workspace', $workspace)
+            ->where(fn ($query) => $query->where('id', $general->id)
+                ->orWhere(fn ($query) => $query->where(fn ($query) => $query->where('user_low_id', $request->user()->id)
+                    ->orWhere('user_high_id', $request->user()->id))
+                    ->whereIn('user_low_id', $members)->whereIn('user_high_id', $members)
+                    ->whereIn('user_low_id', $active)->whereIn('user_high_id', $active)))
             ->orderBy('id')->get();
         $participants = User::query()->whereIn('id', $rooms->flatMap(fn ($room) => [$room->user_low_id, $room->user_high_id])->filter()->unique())
             ->get(['id', 'name'])->keyBy('id');
         $items = $rooms->map(function ($room) use ($request, $participants) {
-            $other = $room->room_key === 'general' ? null : $participants->get($room->user_low_id === $request->user()->id ? $room->user_high_id : $room->user_low_id);
+            $other = $room->user_low_id === null ? null : $participants->get($room->user_low_id === $request->user()->id ? $room->user_high_id : $room->user_low_id);
             $state = DB::table('chat_read_states')->where('room_id', $room->id)->where('user_id', $request->user()->id)->first();
+
             return [
-                'id' => $room->id, 'name' => $other?->name ?? 'IT General', 'general' => $room->room_key === 'general',
+                'id' => $room->id, 'name' => $other?->name ?? ($room->workspace === 'it' ? 'IT General' : 'Finance General'), 'general' => $room->user_low_id === null,
                 'muted' => (bool) ($state?->muted ?? false),
                 'unread' => DB::table('chat_messages')->where('room_id', $room->id)->where('id', '>', $state?->last_read_id ?? 0)
                     ->where('user_id', '!=', $request->user()->id)->count(),
             ];
         });
+
         return response()->json(['rooms' => $items, 'unread' => $items->sum('unread')]);
     }
 
@@ -94,8 +128,10 @@ class ItFlowChatController extends Controller
         $messages->transform(function ($message) {
             $message->body = $message->is_encrypted ? Crypt::decryptString($message->body) : $message->body;
             unset($message->is_encrypted);
+
             return $message;
         });
+
         return response()->json(['messages' => $messages, 'has_more' => ! isset($data['after']) && $messages->count() === 30]);
     }
 
@@ -110,10 +146,11 @@ class ItFlowChatController extends Controller
         $message = ['id' => $id, 'room_id' => $room, 'user_id' => $request->user()->id,
             'sender' => $request->user()->name, 'body' => $body, 'created_at' => now()->toDateTimeString()];
         try {
-            broadcast(new ChatMessageSent($id, $room, $request->user()->id, array_values(array_filter([$item->user_low_id, $item->user_high_id])), $item->room_key === 'general'));
+            broadcast(new ChatMessageSent($id, $room, $request->user()->id, array_values(array_filter([$item->user_low_id, $item->user_high_id])), $item->user_low_id === null, $item->workspace));
         } catch (\Throwable $error) {
             report($error); // The saved message is recovered on reconnect even if broadcasting is unavailable.
         }
+
         return response()->json(['message' => $message], 201);
     }
 
@@ -125,6 +162,7 @@ class ItFlowChatController extends Controller
         DB::table('chat_read_states')->insertOrIgnore(['room_id' => $room, 'user_id' => $request->user()->id, 'last_read_id' => 0]);
         DB::table('chat_read_states')->where('room_id', $room)->where('user_id', $request->user()->id)
             ->where('last_read_id', '<', $last)->update(['last_read_id' => $last]);
+
         return response()->json(['last_read_id' => $last]);
     }
 
@@ -134,6 +172,7 @@ class ItFlowChatController extends Controller
         $data = $request->validate(['muted' => ['required', 'boolean']]);
         DB::table('chat_read_states')->insertOrIgnore(['room_id' => $room, 'user_id' => $request->user()->id, 'last_read_id' => 0]);
         DB::table('chat_read_states')->where('room_id', $room)->where('user_id', $request->user()->id)->update(['muted' => $data['muted']]);
+
         return response()->json(['muted' => (bool) $data['muted']]);
     }
 }

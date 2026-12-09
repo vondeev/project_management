@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ItFlowKpiService
@@ -27,18 +28,24 @@ class ItFlowKpiService
 
     private int $orphanProjects;
 
-    public function report(array $input, User $actor): array
+    private string $workspace;
+
+    private array $projectIds;
+
+    public function report(array $input, User $actor, string $workspace = 'it'): array
     {
+        abort_unless(in_array($workspace, ['it', 'finance'], true), 403);
+        $this->workspace = $workspace;
         $actor = User::query()->find($actor->id);
-        abort_unless($actor && $actor->is_active && $actor->canManageItflow(), 403);
+        abort_unless($actor && $actor->is_active && $actor->canManageItflow() && $actor->belongsToWorkspace($workspace), 403);
         $this->now = CarbonImmutable::now('UTC');
         $this->timezone = config('app.timezone', 'UTC');
         $input = Validator::make($input, [
             'start_date' => ['required', 'date_format:Y-m-d'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'cutoff' => ['nullable', 'date', 'regex:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/'],
-            'project_id' => ['nullable', 'integer', 'exists:projects,id'],
-            'sub_project_id' => ['nullable', 'integer', 'exists:sub_projects,id'],
+            'project_id' => ['nullable', 'integer', Rule::exists('projects', 'id')->where('workspace', $workspace)],
+            'sub_project_id' => ['nullable', 'integer', Rule::exists('sub_projects', 'id')->where(fn ($query) => $query->whereIn('project_id', DB::table('projects')->select('id')->where('workspace', $workspace)))],
             'pic_ids' => ['sometimes', 'array', 'max:10000'],
             'pic_ids.*' => ['integer', 'distinct'],
         ])->validate();
@@ -55,11 +62,12 @@ class ItFlowKpiService
         }
         $pics = array_map('intval', $input['pic_ids'] ?? []);
         sort($pics);
-        if ($pics !== [] && DB::table('users')->whereIn('id', $pics)->count() !== count($pics)) {
+        if ($pics !== [] && DB::table('workspace_memberships')->where('workspace', $workspace)->whereIn('user_id', $pics)->count() !== count($pics)) {
             $this->invalid('pic_ids', 'All PIC IDs must refer to existing users.');
         }
         if (isset($input['sub_project_id'])) {
-            $parent = (int) DB::table('sub_projects')->where('id', $input['sub_project_id'])->value('project_id');
+            $parent = (int) DB::table('sub_projects')->where('id', $input['sub_project_id'])
+                ->whereIn('project_id', DB::table('projects')->select('id')->where('workspace', $workspace))->value('project_id');
             if (isset($input['project_id']) && (int) $input['project_id'] !== $parent) {
                 $this->invalid('sub_project_id', 'Sub-project does not belong to project.');
             }
@@ -84,7 +92,7 @@ class ItFlowKpiService
                 ? $metric['value'] - $prior['value'] : null;
         }
 
-        return $current + ['filters' => $this->filters, 'calculation_version' => self::CALCULATION_VERSION,
+        return $current + ['workspace' => $workspace, 'filters' => $this->filters, 'calculation_version' => self::CALCULATION_VERSION,
             'generated_at' => $this->now->toISOString(), 'previous_period' => $previous,
             'changes' => $changes, 'change_unit' => 'percentage_points'];
     }
@@ -92,6 +100,7 @@ class ItFlowKpiService
     private function load(): void
     {
         $this->data = [];
+        $this->projectIds = array_fill_keys(DB::table('projects')->where('workspace', $this->workspace)->pluck('id')->all(), true);
         $definitions = [
             'task' => ['tasks', 'task_histories', 'task_id', ['id', 'created_at', 'status', 'project_id', 'sub_project_id', 'assignee_id', 'due_date', 'original_due_date', 'completed_at']],
             'milestone' => ['milestones', 'milestone_histories', 'milestone_id', ['id', 'created_at', 'status', 'project_id', 'sub_project_id', 'owner_id', 'due_date', 'original_due_date', 'original_start_date', 'weight', 'completed_at', 'approved_at']],
@@ -102,14 +111,18 @@ class ItFlowKpiService
         foreach ($definitions as $kind => [$table, $historyTable, $foreign, $columns]) {
             // Do not filter mutable membership by today's values: that loses reassigned historical work.
             $query = DB::table($table)->where('created_at', '<=', $this->now->format('Y-m-d H:i:s.u'));
+            if ($kind === 'project') {
+                $query->where('workspace', $this->workspace);
+            } elseif ($kind === 'case') {
+                $query->whereIn('uat_id', array_keys($this->data['uat']));
+            } else {
+                $query->whereIn('project_id', array_keys($this->projectIds));
+            }
             if (in_array($kind, ['task', 'milestone', 'uat'], true) && $this->filters['project_id']) {
                 $projectId = $this->filters['project_id'];
                 $query->where(fn ($q) => $q->where('project_id', $projectId)->orWhereIn('id', DB::table($historyTable)
                     ->select($foreign)->where('changed_field', 'project_id')
                     ->where(fn ($h) => $h->where('old_value', (string) $projectId)->orWhere('new_value', (string) $projectId))));
-            }
-            if ($kind === 'case') {
-                $query->whereIn('uat_id', array_keys($this->data['uat']));
             }
             if ($kind === 'project' && $this->filters['project_id']) {
                 $query->where('id', $this->filters['project_id']);
@@ -134,11 +147,15 @@ class ItFlowKpiService
             $this->data[$kind] ??= [];
         }
         $this->orphanTasks = (int) DB::table('task_histories')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('tasks')->whereColumn('tasks.id', 'task_histories.task_id'))
+            ->whereIn('task_id', DB::table('task_histories')->select('task_id')
+                ->where(fn ($q) => $q->where('changed_field', 'workspace')->where('new_value', $this->workspace))
+                ->orWhere(fn ($q) => $q->where('changed_field', 'project_id')->whereIn('new_value', array_keys($this->projectIds))))
             ->when($this->filters['project_id'], fn ($query) => $query->whereIn('task_id', DB::table('task_histories')
                 ->select('task_id')->where('changed_field', 'project_id')
                 ->where(fn ($history) => $history->where('old_value', (string) $this->filters['project_id'])->orWhere('new_value', (string) $this->filters['project_id']))))
             ->distinct()->count('task_id');
         $this->orphanProjects = (int) DB::table('project_histories')->where('entity_type', 'project')
+            ->where('changed_field', 'workspace')->where('new_value', $this->workspace)
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('projects')->whereColumn('projects.id', 'project_histories.entity_id'))
             ->distinct()->count('entity_id');
     }
@@ -169,6 +186,9 @@ class ItFlowKpiService
             }
             $snapshot = $history->snapshot(['project_id', 'sub_project_id', 'assignee_id', 'status', 'due_date', 'completed_at', 'original_due_date'], $asof);
             $row = $snapshot['values'];
+            if (! in_array('project_id', $snapshot['missing'], true) && ! isset($this->projectIds[(int) $row['project_id']])) {
+                continue;
+            }
             $taskStates[$id] = $snapshot;
             if ($this->knownOutsideScope($snapshot, 'assignee_id')) {
                 continue;
@@ -249,6 +269,9 @@ class ItFlowKpiService
                 $fields = array_merge($fields, $kind === 'milestone' ? ['weight', 'original_start_date', 'completed_at'] : ['approval_evidence']);
                 $snapshot = $history->snapshot($fields, $asof);
                 $row = $snapshot['values'];
+                if (! in_array('project_id', $snapshot['missing'], true) && ! isset($this->projectIds[(int) $row['project_id']])) {
+                    continue;
+                }
                 if ($kind === 'milestone') {
                     $milestoneStates[$id] = $snapshot;
                 }
@@ -456,13 +479,18 @@ class ItFlowKpiService
 
     private function matches(array $row, string $pic): bool
     {
-        return (! $this->filters['project_id'] || (int) $row['project_id'] === $this->filters['project_id'])
+        return isset($this->projectIds[(int) $row['project_id']])
+            && (! $this->filters['project_id'] || (int) $row['project_id'] === $this->filters['project_id'])
             && (! $this->filters['sub_project_id'] || (int) $row['sub_project_id'] === $this->filters['sub_project_id'])
             && ($this->filters['pic_ids'] === [] || in_array((int) $row[$pic], $this->filters['pic_ids'], true));
     }
 
     private function knownOutsideScope(array $snapshot, string $pic): bool
     {
+        if (! in_array('project_id', $snapshot['missing'], true)
+            && ! isset($this->projectIds[(int) $snapshot['values']['project_id']])) {
+            return true;
+        }
         foreach (['project_id', 'sub_project_id'] as $field) {
             if ($this->filters[$field] && ! in_array($field, $snapshot['missing'], true)
                 && (int) $snapshot['values'][$field] !== $this->filters[$field]) {

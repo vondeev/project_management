@@ -1,4 +1,4 @@
-const api = '/dashboard/api';
+const api = (itflowData.workspace === 'finance' ? '/finance' : '') + '/dashboard/api';
 const periods = {today:'Hari Ini', '7d':'7 Hari', mtd:'MTD', ytd:'YTD', all:'Semua'};
 const labels = {new:'Task Baru', done:'Task Selesai', overdue:'Overdue', critical:'Critical Terbuka'};
 let activePeriod = 'all';
@@ -13,7 +13,7 @@ function taskRows(items, followUp = false) {
 }
 function enableTaskLinks(container) {
     container.querySelectorAll('[data-task-id]').forEach(row => {
-        const open = () => { location.href = `/board?task=${encodeURIComponent(row.dataset.taskId)}`; };
+        const open = () => { location.href = `${itflowData.workspace === 'finance' ? '/finance' : ''}/board?task=${encodeURIComponent(row.dataset.taskId)}`; };
         row.addEventListener('click', open);
         row.addEventListener('keydown', event => { if (event.key === 'Enter') open(); });
     });

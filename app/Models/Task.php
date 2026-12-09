@@ -64,6 +64,7 @@ class Task extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
+        $query->inWorkspace();
         if ($user->canReadAllItflowTasks()) {
             return $query;
         }
@@ -73,6 +74,7 @@ class Task extends Model
 
     public function scopeManageableBy(Builder $query, User $user): Builder
     {
+        $query->inWorkspace();
         if ($user->canManageItflow()) {
             return $query;
         }
@@ -87,15 +89,18 @@ class Task extends Model
 
     public static function allowedAssignees(User $user): Builder
     {
-        $query = User::query()->where('is_active', true);
+        $workspace = request()->attributes->get('itflow_workspace', 'it');
+        $query = User::query()->where('is_active', true)
+            ->whereIn('users.id', DB::table('workspace_memberships')->where('workspace', $workspace)->select('user_id'));
         if ($user->canManageItflow()) {
             return $query;
         }
 
         return match ($user->role) {
-            'tl' => $query->where(function (Builder $members) use ($user): void {
+            'tl' => $query->where(function (Builder $members) use ($user, $workspace): void {
                 $staffIds = DB::table('tl_staff')
                     ->where('tl_id', $user->id)
+                    ->whereIn('staff_id', DB::table('workspace_memberships')->where('workspace', $workspace)->select('user_id'))
                     ->select('staff_id');
 
                 $members->where('users.id', $user->id)
@@ -109,12 +114,19 @@ class Task extends Model
     public static function readableAssignees(User $user): Builder
     {
         return $user->canReadAllItflowTasks()
-            ? User::query()->where('is_active', true)
+            ? User::query()->where('is_active', true)->whereIn('users.id', DB::table('workspace_memberships')
+                ->where('workspace', request()->attributes->get('itflow_workspace', 'it'))->select('user_id'))
             : self::allowedAssignees($user);
+    }
+
+    public function scopeInWorkspace(Builder $query): Builder
+    {
+        return $query->whereIn('tasks.project_id', DB::table('projects')
+            ->where('workspace', request()->attributes->get('itflow_workspace', 'it'))->select('id'));
     }
 
     public function scopeExportableBy(Builder $query, User $user): Builder
     {
-        return $user->canExportItflow() ? $query : $query->visibleTo($user);
+        return $user->canExportItflow() ? $query->inWorkspace() : $query->visibleTo($user);
     }
 }

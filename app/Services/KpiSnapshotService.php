@@ -17,22 +17,23 @@ class KpiSnapshotService
 
     public function __construct(private ItFlowKpiService $reports) {}
 
-    public function report(array $input, User $actor): array
+    public function report(array $input, User $actor, string $workspace = 'it'): array
     {
-        $actor = $this->authorize($actor);
+        $actor = $this->authorize($actor, $workspace);
 
-        return $this->consistentRead(fn (): array => $this->reports->report($input, $actor));
+        return $this->consistentRead(fn (): array => $this->reports->report($input, $actor, $workspace));
     }
 
-    public function create(array $input, User $actor): array
+    public function create(array $input, User $actor, string $workspace = 'it'): array
     {
-        $actor = $this->authorize($actor);
+        $actor = $this->authorize($actor, $workspace);
 
-        return $this->consistentRead(function () use ($input, $actor): array {
-            $payload = $this->reports->report($input, $actor);
+        return $this->consistentRead(function () use ($input, $actor, $workspace): array {
+            $payload = $this->reports->report($input, $actor, $workspace);
             $generated = CarbonImmutable::parse($payload['generated_at'])->utc();
             $payload['generated_by'] = ['id' => $actor->id, 'name' => $actor->name, 'role' => $actor->role];
             $snapshot = KpiReportSnapshot::create([
+                'workspace' => $workspace,
                 'generated_by' => $actor->id,
                 'generated_at' => $generated->format('Y-m-d H:i:s.u'),
                 'calculation_version' => $payload['calculation_version'],
@@ -48,23 +49,23 @@ class KpiSnapshotService
         });
     }
 
-    public function show(int $id, User $actor): array
+    public function show(int $id, User $actor, string $workspace = 'it'): array
     {
-        $this->authorize($actor);
+        $this->authorize($actor, $workspace);
 
-        return $this->serialize(KpiReportSnapshot::findOrFail($id));
+        return $this->serialize(KpiReportSnapshot::query()->where('workspace', $workspace)->findOrFail($id));
     }
 
-    public function details(int $id, array $input, User $actor): array
+    public function details(int $id, array $input, User $actor, string $workspace = 'it'): array
     {
-        $this->authorize($actor);
+        $this->authorize($actor, $workspace);
         $data = Validator::make($input, [
             'metric' => ['required', Rule::in(self::METRICS)],
             'bucket' => ['required', Rule::in(['numerator', 'denominator'])],
             'page' => ['sometimes', 'integer', 'min:1', 'max:2147483647'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ])->validate();
-        $snapshot = $this->serialize(KpiReportSnapshot::findOrFail($id));
+        $snapshot = $this->show($id, $actor, $workspace);
         $rows = $snapshot['payload']['kpis'][$data['metric']]['details'][$data['bucket']];
         $page = (int) ($data['page'] ?? 1);
         $perPage = (int) ($data['per_page'] ?? 50);
@@ -81,10 +82,11 @@ class KpiSnapshotService
         ];
     }
 
-    private function authorize(User $actor): User
+    private function authorize(User $actor, string $workspace): User
     {
+        abort_unless(in_array($workspace, ['it', 'finance'], true), 403);
         $current = User::find($actor->id);
-        abort_unless($current && $current->is_active && $current->canManageItflow(), 403);
+        abort_unless($current && $current->is_active && $current->canManageItflow() && $current->belongsToWorkspace($workspace), 403);
 
         return $current;
     }

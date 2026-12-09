@@ -7,7 +7,7 @@
     let panel, body, editor, metadata, scope, controller, refreshTimer;
     let revision = 0;
     let includeArchived = false;
-    const canCreate = () => ['atl', 'manager_it', 'tl'].includes(currentRole);
+    const canCreate = () => ['atl', 'manager_it', 'developer', 'tl'].includes(currentRole);
     const el = (tag, text, className) => {
         const item = document.createElement(tag);
         if (text !== undefined && text !== null) item.textContent = String(text);
@@ -25,7 +25,7 @@
     };
 
     async function request(path, {method = 'GET', data, signal} = {}) {
-        const response = await fetch(`/board/api${path}`, {
+        const response = await fetch(`${itflowData.workspace === 'finance' ? '/finance' : ''}/board/api${path}`, {
             method, signal, credentials: 'same-origin',
             headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''},
             body: data === undefined ? undefined : JSON.stringify(data),

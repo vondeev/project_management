@@ -457,7 +457,7 @@
     <main class="form-side">
 
         <h1 class="title">Masuk</h1>
-        <p class="sub">Masukkan NIP dan password untuk membuka dashboard sesuai role kamu.</p>
+        <p class="sub">Masukkan NIP karyawan atau username Developer dan password untuk membuka workspace.</p>
 
         @if ($errors->any())
             <div class="alert-login" role="alert">
@@ -474,15 +474,15 @@
             @csrf
 
             <div class="field">
-                <label for="nip">NIP</label>
+                <label for="nip">NIP / Username Developer</label>
                 <div class="inp-wrap">
                     <i class="bi bi-person ico"></i>
                     <input
                         id="nip" name="nip" type="text"
-                        inputmode="numeric" maxlength="10"
+                        maxlength="80"
                         autocomplete="username" autofocus
                         value="{{ old('nip') }}"
-                        placeholder="Contoh: 1234567890"
+                        placeholder="NIP atau Developer"
                         class="inp @error('nip') is-invalid @enderror"
                         required
                     >
@@ -514,7 +514,7 @@
                 <div class="remember-group">
                     <div class="remember">
                         <input type="checkbox" id="rememberMe" class="form-check-input">
-                        <label for="rememberMe">Ingat NIP &amp; password saya</label>
+                        <label for="rememberMe">Ingat NIP / username saya</label>
                     </div>
                 </div>
                 <span class="clock"><i class="bi bi-clock"></i><span id="clock">WIB</span></span>
@@ -539,8 +539,6 @@
 (function () {
     const KEY_NIP = 'itflow_saved_nip';
     const KEY_REM = 'itflow_remember';
-    const KEY_PASS = 'itflow_saved_pass';
-    const LOGIN_FAILED = @json($errors->any());   // login sebelumnya gagal → jangan isi ulang password lama
 
     const form      = document.getElementById('loginForm');
     const nipInput  = document.getElementById('nip');
@@ -557,26 +555,17 @@
     setInterval(tick, 15000);
 
     // --- Isi ulang NIP yang tersimpan ---
-    let savedNip = null, savedPass = null, isRemembered = false;
+    let savedNip = null, isRemembered = false;
     try {
         savedNip = localStorage.getItem(KEY_NIP);
-        savedPass = localStorage.getItem(KEY_PASS);
         isRemembered = localStorage.getItem(KEY_REM) === '1';
-        if (LOGIN_FAILED && savedPass) {          // password tersimpan ternyata salah → buang
-            localStorage.removeItem(KEY_PASS);
-            savedPass = null;
-        }
+        localStorage.removeItem('itflow_saved_pass');
     } catch (e) { /* storage diblokir, lanjut tanpa fitur ingat */ }
 
     if (isRemembered && savedNip) {
         if (!nipInput.value) nipInput.value = savedNip;
         remBox.checked = true;
-        if (savedPass) {
-            passInput.value = savedPass;
-            document.getElementById('btnLogin').focus();   // tinggal tekan Enter
-        } else {
-            passInput.focus();
-        }
+        passInput.focus();
     }
 
     // --- Tampil / sembunyikan password ---
@@ -612,11 +601,6 @@
                 localStorage.removeItem(KEY_NIP);
                 localStorage.removeItem(KEY_REM);
             }
-            if (remBox.checked && passInput.value) {
-                localStorage.setItem(KEY_PASS, passInput.value);
-            } else {
-                localStorage.removeItem(KEY_PASS);
-            }
         } catch (e) {}
 
         const btn = document.getElementById('btnLogin');
@@ -633,7 +617,7 @@
             try {
                 localStorage.removeItem(KEY_NIP);
                 localStorage.removeItem(KEY_REM);
-                localStorage.removeItem(KEY_PASS);
+                localStorage.removeItem('itflow_saved_pass');
             } catch (e) {}
         }
     });

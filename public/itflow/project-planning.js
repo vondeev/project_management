@@ -11,7 +11,7 @@
     let activePath = null;
     let modalRequestNumber = 0;
 
-    const manager = () => typeof currentRole !== 'undefined' && ['atl', 'manager_it'].includes(currentRole);
+    const manager = () => typeof currentRole !== 'undefined' && ['atl', 'manager_it', 'developer'].includes(currentRole);
     const node = (tag, text, className) => {
         const element = document.createElement(tag);
         if (text !== undefined && text !== null) element.textContent = String(text);
@@ -22,7 +22,7 @@
     const percent = value => typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value * 10) / 10}%` : 'N/A';
 
     async function request(path, {method = 'GET', data, signal} = {}) {
-        const response = await fetch(`/board/api${path}`, {
+        const response = await fetch(`${itflowData.workspace === 'finance' ? '/finance' : ''}/board/api${path}`, {
             method, signal, credentials: 'same-origin',
             headers: {'Accept': 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''},
             body: data ? JSON.stringify(data) : undefined,

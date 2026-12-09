@@ -46,17 +46,18 @@ class ManagementReportService
         return $definitions;
     }
 
-    public function normalize(array $input): array
+    public function normalize(array $input, string $workspace = 'it'): array
     {
+        abort_unless(in_array($workspace, ['it', 'finance'], true), 403);
         $data = Validator::make($input, [
             'period' => ['sometimes', Rule::in(self::PRESETS)],
             'start_date' => ['nullable', 'date_format:Y-m-d'],
             'end_date' => ['nullable', 'date_format:Y-m-d'],
             'cutoff' => ['nullable', 'date', 'regex:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/'],
-            'project_id' => ['nullable', 'integer', 'exists:projects,id'],
-            'sub_project_id' => ['nullable', 'integer', 'exists:sub_projects,id'],
+            'project_id' => ['nullable', 'integer', Rule::exists('projects', 'id')->where('workspace', $workspace)],
+            'sub_project_id' => ['nullable', 'integer', Rule::exists('sub_projects', 'id')->where(fn ($query) => $query->whereIn('project_id', DB::table('projects')->select('id')->where('workspace', $workspace)))],
             'pic_ids' => ['sometimes', 'array', 'max:10000'],
-            'pic_ids.*' => ['integer', 'distinct', 'exists:users,id'],
+            'pic_ids.*' => ['integer', 'distinct', Rule::exists('workspace_memberships', 'user_id')->where('workspace', $workspace)],
             'snapshot_id' => ['nullable', 'integer', 'min:1'],
         ])->validate();
         if (isset($data['snapshot_id'])) {
@@ -72,7 +73,7 @@ class ManagementReportService
             'mtd' => [$today->startOfMonth(), $today],
             'last_month' => [$today->subMonthNoOverflow()->startOfMonth(), $today->subMonthNoOverflow()->endOfMonth()],
             'ytd' => [$today->startOfYear(), $today],
-            'all_time' => [CarbonImmutable::parse($this->earliestDate(), $today->timezone), $today],
+            'all_time' => [CarbonImmutable::parse($this->earliestDate($workspace), $today->timezone), $today],
             default => [isset($data['start_date']) ? CarbonImmutable::parse($data['start_date'], $today->timezone) : null,
                 isset($data['end_date']) ? CarbonImmutable::parse($data['end_date'], $today->timezone) : null],
         };
@@ -84,7 +85,8 @@ class ManagementReportService
             throw ValidationException::withMessages(['period' => "The requested period exceeds the supported maximum of {$max} local calendar days; it has not been truncated."]);
         }
         if (isset($data['sub_project_id'])) {
-            $parent = (int) DB::table('sub_projects')->where('id', $data['sub_project_id'])->value('project_id');
+            $parent = (int) DB::table('sub_projects')->where('id', $data['sub_project_id'])
+                ->whereIn('project_id', DB::table('projects')->select('id')->where('workspace', $workspace))->value('project_id');
             if (isset($data['project_id']) && (int) $data['project_id'] !== $parent) {
                 throw ValidationException::withMessages(['sub_project_id' => 'Sub-project does not belong to project.']);
             }
@@ -100,12 +102,12 @@ class ManagementReportService
         return $data;
     }
 
-    public function fullReport(array $input, User $actor): array
+    public function fullReport(array $input, User $actor, string $workspace = 'it'): array
     {
-        $this->authorize($actor);
-        $normalized = $this->normalize($input);
-        $snapshot = isset($normalized['snapshot_id']) ? $this->snapshots->show($normalized['snapshot_id'], $actor) : null;
-        $report = $snapshot ? $snapshot['payload'] : $this->snapshots->report($normalized, $actor);
+        $this->authorize($actor, $workspace);
+        $normalized = $this->normalize($input, $workspace);
+        $snapshot = isset($normalized['snapshot_id']) ? $this->snapshots->show($normalized['snapshot_id'], $actor, $workspace) : null;
+        $report = $snapshot ? $snapshot['payload'] : $this->snapshots->report($normalized, $actor, $workspace);
         $report['definitions'] = $this->definitions();
         foreach ($report['kpis'] as $key => &$metric) {
             $metric['label'] = self::LABELS[$key];
@@ -135,14 +137,14 @@ class ManagementReportService
             'health_counts' => $report['kpis']['project_on_track']['health_counts'],
         ];
         $report['charts'] = $this->charts($report);
-        $report['presentation'] += $this->labels($report['sections']);
+        $report['presentation'] += $this->labels($report['sections'], $workspace);
 
         return $report;
     }
 
-    public function overview(array $input, User $actor): array
+    public function overview(array $input, User $actor, string $workspace = 'it'): array
     {
-        $report = $this->fullReport($input, $actor);
+        $report = $this->fullReport($input, $actor, $workspace);
         unset($report['sections']);
         unset($report['presentation']['labels']['tasks'], $report['presentation']['labels']['milestones'], $report['presentation']['labels']['uat_sessions']);
         $strip = function (array $value) use (&$strip): array {
@@ -159,9 +161,9 @@ class ManagementReportService
         return $strip($report);
     }
 
-    public function details(array $input, User $actor): array
+    public function details(array $input, User $actor, string $workspace = 'it'): array
     {
-        $this->authorize($actor);
+        $this->authorize($actor, $workspace);
         $data = Validator::make($input, [
             'section' => ['sometimes', Rule::in(self::SECTIONS)],
             'metric' => ['sometimes', Rule::in(array_keys(self::LABELS))],
@@ -172,7 +174,7 @@ class ManagementReportService
         if (($data['bucket'] ?? null) === 'completed_late' && ($data['metric'] ?? null) !== 'overdue_task') {
             throw ValidationException::withMessages(['bucket' => 'Completed-late records are available only for overdue_task.']);
         }
-        $report = $this->fullReport($input, $actor);
+        $report = $this->fullReport($input, $actor, $workspace);
         $section = $data['section'] ?? 'tasks';
         $metric = $data['metric'] ?? null;
         $bucket = $data['bucket'] ?? 'denominator';
@@ -187,25 +189,27 @@ class ManagementReportService
             'presentation' => $report['presentation'], 'quality' => $report['quality']];
     }
 
-    public function meta(array $input, User $actor): array
+    public function meta(array $input, User $actor, string $workspace = 'it'): array
     {
-        $this->authorize($actor);
+        $this->authorize($actor, $workspace);
         $data = Validator::make($input, ['page' => ['sometimes', 'integer', 'min:1', 'max:2147483647']])->validate();
-        $snapshots = DB::table('kpi_report_snapshots')->select(['id', 'generated_by', 'generated_at', 'calculation_version', 'period_start', 'period_end', 'cutoff', 'filters', 'sha256'])
+        $snapshots = DB::table('kpi_report_snapshots')->where('workspace', $workspace)
+            ->select(['id', 'generated_by', 'generated_at', 'calculation_version', 'period_start', 'period_end', 'cutoff', 'filters', 'sha256'])
             ->orderByDesc('id')->paginate(20, ['*'], 'page', (int) ($data['page'] ?? 1));
 
-        return ['presets' => self::PRESETS, 'projects' => DB::table('projects')->orderBy('name')->get(['id', 'name'])->all(),
-            'sub_projects' => DB::table('sub_projects')->orderBy('name')->get(['id', 'name', 'project_id'])->all(),
-            'users' => DB::table('users')->orderBy('name')->get(['id', 'name', 'is_active'])->all(),
-            'snapshots' => $snapshots->toArray(), 'earliest_date' => $this->earliestDate(),
+        return ['presets' => self::PRESETS, 'projects' => DB::table('projects')->where('workspace', $workspace)->orderBy('name')->get(['id', 'name'])->all(),
+            'sub_projects' => DB::table('sub_projects')->whereIn('project_id', DB::table('projects')->select('id')->where('workspace', $workspace))->orderBy('name')->get(['id', 'name', 'project_id'])->all(),
+            'users' => DB::table('users')->whereIn('id', DB::table('workspace_memberships')->select('user_id')->where('workspace', $workspace))->orderBy('name')->get(['id', 'name', 'is_active'])->all(),
+            'snapshots' => $snapshots->toArray(), 'earliest_date' => $this->earliestDate($workspace),
             'timezone' => config('app.timezone', 'UTC'), 'max_days' => $this->maxDays('custom'),
             'max_alltime_days' => $this->maxDays('all_time'), 'definitions' => $this->definitions()];
     }
 
-    private function authorize(User $actor): void
+    private function authorize(User $actor, string $workspace): void
     {
+        abort_unless(in_array($workspace, ['it', 'finance'], true), 403);
         $current = User::find($actor->id);
-        abort_unless($current && $current->is_active && $current->canManageItflow(), 403);
+        abort_unless($current && $current->is_active && $current->canManageItflow() && $current->belongsToWorkspace($workspace), 403);
     }
 
     private function maxDays(string $period): int
@@ -214,11 +218,13 @@ class ManagementReportService
             : max(1, (int) config('itflow.kpi.max_days', 366));
     }
 
-    private function earliestDate(): string
+    private function earliestDate(string $workspace): string
     {
         $dates = [];
         foreach (['tasks', 'projects', 'sub_projects', 'milestones', 'uat_sessions'] as $table) {
-            $date = DB::table($table)->min('created_at');
+            $query = DB::table($table);
+            $date = ($table === 'projects' ? $query->where('workspace', $workspace)
+                : $query->whereIn('project_id', DB::table('projects')->select('id')->where('workspace', $workspace)))->min('created_at');
             if ($date) {
                 $dates[] = CarbonImmutable::parse($date, 'UTC')->setTimezone(config('app.timezone', 'UTC'))->toDateString();
             }
@@ -300,7 +306,7 @@ class ManagementReportService
             'planned_actual' => array_map(fn ($row) => ['id' => $row['id'], 'planned' => $row['planned'] ?? null, 'actual' => $row['actual'] ?? null], $report['sections']['projects'])];
     }
 
-    private function labels(array $sections): array
+    private function labels(array $sections, string $workspace): array
     {
         $ids = ['projects' => [], 'sub_projects' => [], 'users' => [], 'tasks' => [], 'milestones' => [], 'uat_sessions' => []];
         foreach (['tasks' => 'tasks', 'projects' => 'projects', 'subprojects' => 'sub_projects', 'pics' => 'users', 'milestones' => 'milestones', 'uat' => 'uat_sessions'] as $section => $table) {
@@ -318,6 +324,13 @@ class ManagementReportService
         foreach ($ids as $table => $values) {
             $column = $table === 'tasks' ? 'title' : 'name';
             $query = DB::table($table)->whereIn('id', array_values(array_unique(array_filter($values))));
+            if ($table === 'projects') {
+                $query->where('workspace', $workspace);
+            } elseif ($table !== 'users') {
+                $query->whereIn('project_id', DB::table('projects')->select('id')->where('workspace', $workspace));
+            } else {
+                $query->whereIn('id', DB::table('workspace_memberships')->select('user_id')->where('workspace', $workspace));
+            }
             if ($table === 'users') {
                 $rows = $query->get(['id', 'name', 'nip']);
                 $labels[$table] = $rows->pluck('name', 'id')->all();

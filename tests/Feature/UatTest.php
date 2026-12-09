@@ -4,16 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Tests\IsolatedDatabase;
 use Tests\TestCase;
 
 class UatTest extends TestCase
 {
-    use DatabaseMigrations;
+    use IsolatedDatabase;
 
     private User $manager;
 
@@ -35,14 +34,6 @@ class UatTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Keep restricted acceptance links out of the legacy task rollback cleanup.
-        if (Schema::hasTable('uat_cases')) {
-            DB::table('uat_cases')->update(['linked_task_id' => null]);
-        }
-        if (Schema::hasTable('milestone_task')) {
-            DB::table('milestone_task')->delete();
-        }
-        DB::table('tasks')->delete();
         $this->travelBack();
         parent::tearDown();
     }
@@ -55,6 +46,7 @@ class UatTest extends TestCase
             'role' => $role, 'password' => bcrypt('unused'), 'is_active' => $active,
             'created_at' => now(), 'updated_at' => now(),
         ]);
+        DB::table('workspace_memberships')->insertOrIgnore(['user_id' => $id, 'workspace' => 'it']);
 
         return User::findOrFail($id);
     }

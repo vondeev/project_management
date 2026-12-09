@@ -15,7 +15,8 @@ class UatService
 {
     public function visibleQuery(User $actor, bool $includeArchived = false): Builder
     {
-        $query = DB::table('uat_sessions');
+        $workspace = $this->workspace($actor);
+        $query = DB::table('uat_sessions')->whereIn('uat_sessions.project_id', DB::table('projects')->where('workspace', $workspace)->select('id'));
         if (! $includeArchived) {
             $query->whereNull('uat_sessions.archived_at');
         }
@@ -29,7 +30,8 @@ class UatService
                     ->where(function (Builder $hidden) use ($actor): void {
                         $hidden->whereNotIn('uat_cases.tester_id', $this->ownerIds($actor))
                             ->orWhere(function (Builder $tasks) use ($actor): void {
-                                $tasks->whereNotNull('uat_cases.linked_task_id')->whereNotIn('uat_cases.linked_task_id', Task::query()->visibleTo($actor)->select('tasks.id'));
+                                $tasks->whereNotNull('uat_cases.linked_task_id')->whereNotIn('uat_cases.linked_task_id', Task::query()->visibleTo($actor)
+                                    ->whereIn('tasks.project_id', DB::table('projects')->where('workspace', $this->workspace($actor))->select('id'))->select('tasks.id'));
                             });
                     });
             })->where(function (Builder $milestones) use ($actor): void {
@@ -39,7 +41,7 @@ class UatService
 
     private function ownerIds(User $actor): \Illuminate\Database\Eloquent\Builder
     {
-        $query = User::query()->select('users.id');
+        $query = User::query()->select('users.id')->whereIn('users.id', DB::table('workspace_memberships')->where('workspace', $this->workspace($actor))->select('user_id'));
         if ($actor->canManageItflow()) {
             return $query;
         }
@@ -53,7 +55,7 @@ class UatService
     public function listing(array $filters, User $actor): array
     {
         $filters = Validator::make($filters, [
-            'project_id' => ['required', 'integer', 'exists:projects,id'],
+            'project_id' => ['required', 'integer', Rule::exists('projects', 'id')->where('workspace', $this->workspace($actor))],
             'sub_project_id' => ['nullable', 'integer', 'exists:sub_projects,id'],
             'milestone_id' => ['nullable', 'integer', 'exists:milestones,id'],
             'include_archived' => ['sometimes', 'boolean'],
@@ -78,15 +80,17 @@ class UatService
         $executed = $active->whereIn('status', ['passed', 'failed'])->count();
         $passed = $active->where('status', 'passed')->count();
         $result = $this->serialize($row);
-        $result['tester'] = $this->person($row->tester_id);
-        $result['approver'] = $this->person($row->approver_id);
-        $result['recorder'] = $this->person($row->approved_by);
+        $result['tester'] = $this->person($row->tester_id, $actor);
+        $result['approver'] = $this->person($row->approver_id, $actor);
+        $result['recorder'] = $this->person($row->approved_by, $actor);
         $result['cases'] = $cases->map(function ($case) use ($actor, $row): array {
             $value = $this->serialize($case);
             $value['required'] = (bool) $case->required;
-            $value['tester'] = $this->person($case->tester_id);
-            $value['can_execute'] = $row->archived_at === null && $case->archived_at === null && $row->status !== 'cancelled' && Task::allowedAssignees($actor)->whereKey($case->tester_id)->exists();
-            $value['linked_task'] = $case->linked_task_id ? Task::query()->visibleTo($actor)->whereKey($case->linked_task_id)->first(['id', 'code', 'title', 'status', 'assignee_id'])?->toArray() : null;
+            $value['tester'] = $this->person($case->tester_id, $actor);
+            $value['can_execute'] = $row->archived_at === null && $case->archived_at === null && $row->status !== 'cancelled' && $this->permittedPerson($case->tester_id, $actor);
+            $value['linked_task'] = $case->linked_task_id ? Task::query()->visibleTo($actor)->whereKey($case->linked_task_id)
+                ->whereIn('tasks.project_id', DB::table('projects')->where('workspace', $this->workspace($actor))->select('id'))
+                ->first(['id', 'code', 'title', 'status', 'assignee_id'])?->toArray() : null;
 
             return $value;
         })->all();
@@ -96,12 +100,16 @@ class UatService
         $result['can_manage'] = $this->canManage($row, $actor);
         $result['can_sign_off'] = $result['can_manage'] && $row->status === 'ready_for_sign_off';
         $result['can_archive'] = $result['can_manage'];
-        $result['history'] = DB::table('uat_histories')->leftJoin('users', 'users.id', '=', 'uat_histories.actor_id')->where('uat_id', $id)->orderBy('uat_histories.id')->get(['uat_histories.*', 'users.name as actor_name'])->map(fn ($history) => $this->serialize($history))->all();
+        $result['history'] = DB::table('uat_histories')->leftJoin('users', function ($join) use ($actor): void {
+            $join->on('users.id', '=', 'uat_histories.actor_id')->whereIn('users.id', DB::table('workspace_memberships')
+                ->where('workspace', $this->workspace($actor))->select('user_id'));
+        })->where('uat_id', $id)->orderBy('uat_histories.id')->get(['uat_histories.*', 'users.name as actor_name'])->map(fn ($history) => $this->serialize($history))->all();
         $result['results'] = DB::table('uat_results')->where('uat_id', $id)->orderBy('id')->get()->map(fn ($execution) => $this->serialize($execution))->all();
         $result['scope'] = $this->scope($actor);
         $result['attachments'] = DB::table('uat_evidence')->where('uat_id', $id)
+            ->where(fn (Builder $query) => $query->whereNull('case_id')->orWhereIn('case_id', DB::table('uat_cases')->where('uat_id', $id)->select('id')))
             ->get(['id', 'case_id', 'original_name', 'mime', 'size', 'uploaded_by', 'created_at'])
-            ->map(fn ($file) => array_merge((array) $file, ['download_url' => url('/board/api/uat-evidence/'.$file->id)]))->all();
+            ->map(fn ($file) => array_merge((array) $file, ['download_url' => url(($this->workspace($actor) === 'finance' ? '/finance' : '').'/board/api/uat-evidence/'.$file->id)]))->all();
 
         return $result;
     }
@@ -116,7 +124,7 @@ class UatService
         abort_unless($actor->canManageItflow() || $actor->role === 'tl', 403);
         $creating = $id === null;
         $rules = [
-            'project_id' => [$creating ? 'required' : 'sometimes', 'integer', 'exists:projects,id'],
+            'project_id' => [$creating ? 'required' : 'sometimes', 'integer', Rule::exists('projects', 'id')->where('workspace', $this->workspace($actor))],
             'sub_project_id' => ['nullable', 'integer', 'exists:sub_projects,id'],
             'milestone_id' => ['nullable', 'integer', 'exists:milestones,id'],
             'type' => [$creating ? 'required' : 'sometimes', Rule::in(['user_acceptance_test', 'operational_trial'])],
@@ -248,7 +256,7 @@ class UatService
         $session = $this->visibleQuery($actor)->where('uat_sessions.id', $uat)->first();
         abort_unless($session, 404);
         $row = $this->caseRow($uat, $case);
-        abort_unless(Task::allowedAssignees($actor)->whereKey($row->tester_id)->exists(), 403);
+        abort_unless($this->permittedPerson($row->tester_id, $actor), 403);
         if ($session->status === 'cancelled') {
             $this->invalid('status', 'Reopen the cancelled session before executing cases.');
         }
@@ -382,6 +390,9 @@ class UatService
 
     private function assertParents(array $values, User $actor, bool $active = false): void
     {
+        if (! DB::table('projects')->where('id', $values['project_id'])->where('workspace', $this->workspace($actor))->exists()) {
+            $this->invalid('project_id', 'Project must belong to the current workspace.');
+        }
         if (! empty($values['sub_project_id']) && ! DB::table('sub_projects')->where('id', $values['sub_project_id'])->where('project_id', $values['project_id'])->exists()) {
             $this->invalid('sub_project_id', 'Sub-project must belong to the selected project.');
         }
@@ -400,7 +411,7 @@ class UatService
 
     private function assertPerson(int $id, User $actor, string $field): void
     {
-        if (! Task::allowedAssignees($actor)->whereKey($id)->lockForUpdate()->exists()) {
+        if (! $this->permittedPerson($id, $actor)) {
             $this->invalid($field, 'Person must be active and within your permitted scope.');
         }
     }
@@ -410,7 +421,8 @@ class UatService
         if ($id === null) {
             return;
         }
-        $query = Task::query()->visibleTo($actor)->whereKey($id)->where('project_id', $session['project_id']);
+        $query = Task::query()->visibleTo($actor)->whereKey($id)->where('project_id', $session['project_id'])
+            ->whereIn('tasks.project_id', DB::table('projects')->where('workspace', $this->workspace($actor))->select('id'));
         if ($session['sub_project_id'] !== null) {
             $query->where('sub_project_id', $session['sub_project_id']);
         }
@@ -473,14 +485,29 @@ class UatService
         return $value;
     }
 
-    private function person(?int $id): ?array
+    private function person(?int $id, User $actor): ?array
     {
-        return $id ? User::query()->whereKey($id)->first(['id', 'name', 'nip'])?->toArray() : null;
+        return $id ? User::query()->whereKey($id)->whereIn('users.id', DB::table('workspace_memberships')
+            ->where('workspace', $this->workspace($actor))->select('user_id'))->first(['id', 'name', 'nip'])?->toArray() : null;
     }
 
     private function scope(User $actor): string
     {
         return $actor->canManageItflow() ? 'all_sessions' : 'visible_sessions';
+    }
+
+    private function permittedPerson(int $id, User $actor): bool
+    {
+        return Task::allowedAssignees($actor)->whereKey($id)->whereIn('users.id', DB::table('workspace_memberships')
+            ->where('workspace', $this->workspace($actor))->select('user_id'))->exists();
+    }
+
+    private function workspace(User $actor): string
+    {
+        $workspace = request()->attributes->get('itflow_workspace');
+        abort_unless(in_array($workspace, ['it', 'finance'], true) && $actor->belongsToWorkspace($workspace), 403);
+
+        return $workspace;
     }
 
     private function now(): string

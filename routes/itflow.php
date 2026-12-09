@@ -26,7 +26,12 @@ Route::middleware('guest')->group(function (): void {
         ->middleware('throttle:30,1')->name('login.store');
 });
 
-Route::middleware(['auth', 'active'])->group(function (): void {
+Route::middleware(['auth', 'active'])->post('/workspace/switch', [ItFlowSessionController::class, 'switchWorkspace'])
+    ->name('workspace.switch');
+
+Route::middleware('auth')->post('/logout', [ItFlowSessionController::class, 'destroy'])->name('logout');
+
+Route::middleware(['auth', 'active', 'itflow.workspace:it'])->group(function (): void {
     Route::redirect('/chat', '/board')->name('chat.index');
     Route::get('/chat/api/rooms', [ItFlowChatController::class, 'rooms']);
     Route::get('/chat/api/users', [ItFlowChatController::class, 'users']);
@@ -35,6 +40,9 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/chat/api/rooms/{room}/messages', [ItFlowChatController::class, 'send']);
     Route::post('/chat/api/rooms/{room}/read', [ItFlowChatController::class, 'read']);
     Route::patch('/chat/api/rooms/{room}/mute', [ItFlowChatController::class, 'mute']);
+});
+
+$workspaceRoutes = function (): void {
     Route::get('/board', ItFlowBoardController::class)->name('dashboard');
     Route::get('/dashboard', [ItFlowDashboardController::class, 'index'])->name('atl.dashboard');
     Route::get('/management-reports', [ItFlowManagementReportController::class, 'page'])->name('board.management-reports');
@@ -86,5 +94,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::patch('/board/api/tasks/{task}/status', [ItFlowBoardApiController::class, 'updateStatus'])->name('board.tasks.status');
     Route::delete('/board/api/tasks/{task}', [ItFlowBoardApiController::class, 'destroyTask'])->name('board.tasks.destroy');
     Route::get('/board/api/export', ItFlowExportController::class)->name('board.export');
-    Route::post('/logout', [ItFlowSessionController::class, 'destroy'])->name('logout');
-});
+};
+
+Route::middleware(['auth', 'active', 'itflow.workspace:it'])->group($workspaceRoutes);
+Route::prefix('finance')->name('finance.')->middleware(['auth', 'active', 'itflow.workspace:finance'])->group($workspaceRoutes);
