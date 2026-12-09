@@ -31,17 +31,6 @@
     $workspace = preg_replace('/\s*<button onclick="toggleMobileSidebar\(\)"[^>]*>\s*<i data-lucide="menu"[^>]*><\/i>\s*<\/button>/', '', $workspace);
     $workspace = str_replace('<div class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', '<div id="itflowBoardToolbar" class="shrink-0 bg-white/80 dark:bg-slate-900/80 border-b', $workspace);
     $workspace = str_replace('<main class="flex-1 min-h-0 p-4 sm:p-5 overflow-hidden">', '<main id="itflowBoardContent" class="flex-1 min-h-0 p-4 sm:p-5 overflow-hidden">', $workspace);
-    if ($user->workspaces() !== [] && count($user->workspaces()) > 1) {
-        $switch = '<form method="post" action="'.route('workspace.switch').'" class="px-3 py-2">'.csrf_field()
-            .'<label class="text-xs font-semibold" for="workspaceSwitcher">Workspace</label>'
-            .'<select id="workspaceSwitcher" name="workspace" onchange="this.form.submit()" class="w-full mt-1 rounded-lg border p-2 bg-white dark:bg-slate-900">';
-        foreach ($user->workspaces() as $option) {
-            $switch .= '<option value="'.$option.'"'.($option === $workspaceKey ? ' selected' : '').'>'
-                .($option === 'finance' ? 'Finance Internal' : 'IT Internal').'</option>';
-        }
-        $switch .= '</select></form>';
-        $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', $switch.'                <div class="pt-2 pb-1 px-2">', $workspace);
-    }
     $exportFilters = <<<'HTML'
 <div id="exportCustomWrap" class="sns-exp-customwrap">
     <button type="button" id="exportCustomPeriod" onclick="selectExportPeriod('custom')" data-exp-period="custom" class="exp-period-btn sns-exp-custom" aria-pressed="false">
@@ -69,6 +58,17 @@ HTML;
         $workspace = str_replace(['Semua Board IT', 'IT Internal', 'IT SNSac', 'Internal IT', 'INTERNAL IT'],
             ['Semua Board Finance', 'Finance Internal', 'Finance SNSac', 'Internal Finance', 'INTERNAL FINANCE'], $workspace);
         $prototypeScript = str_replace(['Semua Board IT', 'IT Staff'], ['Semua Board Finance', 'Finance Staff'], $prototypeScript);
+    }
+    if ($user->workspaces() !== [] && count($user->workspaces()) > 1) {
+        $switch = '<form method="post" action="'.route('workspace.switch').'" class="px-3 py-2">'.csrf_field()
+            .'<label class="text-xs font-semibold" for="workspaceSwitcher">Workspace</label>'
+            .'<select id="workspaceSwitcher" name="workspace" onchange="this.form.submit()" class="w-full mt-1 rounded-lg border p-2 bg-white dark:bg-slate-900">';
+        foreach ($user->workspaces() as $option) {
+            $switch .= '<option value="'.$option.'"'.($option === $workspaceKey ? ' selected' : '').'>'
+                .($option === 'finance' ? 'Finance Internal' : 'IT Internal').'</option>';
+        }
+        $switch .= '</select></form>';
+        $workspace = str_replace('                <div class="pt-2 pb-1 px-2">', $switch.'                <div class="pt-2 pb-1 px-2">', $workspace);
     }
 @endphp
 <!DOCTYPE html>
@@ -5496,7 +5496,7 @@ html.dark body :is(#itflowBoardToolbar, div[class*="bg-white/80"][class*="border
         let selectedBoardFilter = 'ALL', selectedSubProjectFilter = 'ALL';
         let expandedBoards = Object.fromEntries(Object.keys(boards).map(key => [key, false]));
         let selectedCategoryFilter = 'all', selectedPriorityFilter = 'all', selectedTimeFilter = 'all', sortOrder = 'desc';
-        let selectedAssigneeFilter = null, onlyMyTasks = false;
+        let selectedAssigneeFilter = [], onlyMyTasks = false;
         let activeTaskId = null, draftTask = null, hasUnsavedChanges = false, sortableInstances = [];
         {!! $prototypeScript !!}
 

@@ -17,6 +17,32 @@ class FinanceWorkspaceTest extends TestCase
 {
     use IsolatedDatabase;
 
+    public function test_developer_switcher_labels_and_board_data_follow_each_workspace(): void
+    {
+        $developer = $this->member('Developer', 'developer', 'finance');
+        DB::table('workspace_memberships')->insert(['user_id' => $developer->id, 'workspace' => 'it']);
+        $this->actingAs($developer);
+        foreach (['it' => '', 'finance' => '/finance'] as $key => $prefix) {
+            $project = $this->postJson($prefix.'/board/api/projects', ['name' => $key.' unique board', 'prefix' => strtoupper($key)])
+                ->assertCreated()->json('id');
+            $this->postJson($prefix.'/board/api/tasks', ['project_id' => $project, 'title' => $key.' unique task',
+                'status' => 'todo', 'category' => 'maintenance', 'priority' => 'high', 'assignee_id' => $developer->id])->assertCreated();
+        }
+        foreach (['finance', 'it', 'finance'] as $key) {
+            $path = $key === 'finance' ? '/finance/board' : '/board';
+            $label = $key === 'finance' ? 'Finance Internal' : 'IT Internal';
+            $other = $key === 'finance' ? 'it' : 'finance';
+            $this->post('/workspace/switch', ['workspace' => $key])->assertRedirect($path);
+            $page = $this->get($path)->assertOk();
+            $page->assertSee('<title>'.$label, false)
+                ->assertSee('<option value="it"'.($key === 'it' ? ' selected' : '').'>IT Internal</option>', false)
+                ->assertSee('<option value="finance"'.($key === 'finance' ? ' selected' : '').'>Finance Internal</option>', false)
+                ->assertSee($key.' unique task')->assertDontSee($other.' unique task')
+                ->assertSee($key.' unique board')->assertDontSee($other.' unique board');
+            $this->assertSame($key, $developer->fresh()->default_workspace);
+        }
+    }
+
     private function resources(User $actor, string $workspace): array
     {
         $base = ($workspace === 'finance' ? '/finance' : '').'/board/api';

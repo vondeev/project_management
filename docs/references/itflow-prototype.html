@@ -2266,7 +2266,7 @@ html:is(.dark,:not(.dark)) body :is(#activeRolePill, #activeScopeBoardBadge) {
         let selectedPriorityFilter = 'all';
         let selectedTimeFilter = 'all';
         let sortOrder = 'desc'; // 'desc' = Terbaru, 'asc' = Terlama
-        let selectedAssigneeFilter = null;
+        let selectedAssigneeFilter = [];
         let onlyMyTasks = false;
 
         let activeTaskId = null;
@@ -2406,7 +2406,7 @@ html:is(.dark,:not(.dark)) body :is(#activeRolePill, #activeScopeBoardBadge) {
 
         function handleLogout() {
             currentUserId = null;
-            selectedAssigneeFilter = null;
+            selectedAssigneeFilter = [];
             onlyMyTasks = false;
             document.getElementById('loginPasswordInput').value = '';
             document.getElementById('mainAppContainer').classList.add('hidden');
@@ -2664,9 +2664,9 @@ html:is(.dark,:not(.dark)) body :is(#activeRolePill, #activeScopeBoardBadge) {
             }
 
             group.innerHTML = visibleMembers.map(m => {
-                const isSelected = selectedAssigneeFilter === m.id;
+                const isSelected = selectedAssigneeFilter.includes(m.id);
                 return `
-                    <button type="button" onclick="toggleAssigneeFilter('${m.id}')" title="Filter PIC: ${escapeHtml(m.name)} (${escapeHtml(m.title)})" class="relative rounded-full transition transform hover:scale-105 hover:z-10 cursor-pointer ${isSelected ? 'ring-2 ring-brand-500 scale-105 z-10' : 'ring-2 ring-white dark:ring-slate-900 opacity-85 hover:opacity-100'}">
+                    <button type="button" onclick="toggleAssigneeFilter('${m.id}')" aria-pressed="${isSelected}" title="Filter PIC: ${escapeHtml(m.name)} (${escapeHtml(m.title)})" class="relative rounded-full transition transform hover:scale-105 hover:z-10 cursor-pointer ${isSelected ? 'ring-2 ring-brand-500 scale-105 z-10' : 'ring-2 ring-white dark:ring-slate-900 opacity-85 hover:opacity-100'}">
                         <img src="${m.avatar}" alt="${escapeHtml(m.name)}" class="w-7 h-7 rounded-full object-cover">
                     </button>
                 `;
@@ -2674,7 +2674,10 @@ html:is(.dark,:not(.dark)) body :is(#activeRolePill, #activeScopeBoardBadge) {
         }
 
         function toggleAssigneeFilter(memberId) {
-            selectedAssigneeFilter = selectedAssigneeFilter === memberId ? null : memberId;
+            if (!getAllowedMembers().some(member => member.id === memberId)) return;
+            selectedAssigneeFilter = selectedAssigneeFilter.includes(memberId)
+                ? selectedAssigneeFilter.filter(id => id !== memberId)
+                : [...selectedAssigneeFilter, memberId];
             onlyMyTasks = false;
             updateMyTasksBtnStyle();
             renderAvatarFilters();
@@ -2684,7 +2687,7 @@ html:is(.dark,:not(.dark)) body :is(#activeRolePill, #activeScopeBoardBadge) {
         function toggleMyTasks() {
             onlyMyTasks = !onlyMyTasks;
             if (onlyMyTasks) {
-                selectedAssigneeFilter = null;
+                selectedAssigneeFilter = [];
                 renderAvatarFilters();
             }
             updateMyTasksBtnStyle();
@@ -2736,7 +2739,7 @@ html:is(.dark,:not(.dark)) body :is(#activeRolePill, #activeScopeBoardBadge) {
                 if (selectedPriorityFilter !== 'all' && t.priority !== selectedPriorityFilter) return false;
 
                 if (onlyMyTasks && t.assigneeId !== currentUserId) return false;
-                if (selectedAssigneeFilter && t.assigneeId !== selectedAssigneeFilter) return false;
+                if (selectedAssigneeFilter.length && !selectedAssigneeFilter.includes(t.assigneeId)) return false;
 
                 if (selectedTimeFilter !== 'all') {
                     const ts = parseCreatedAtTimestamp(t.createdAt);
